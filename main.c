@@ -4,6 +4,7 @@
  * Commandes : croix directionnelle, X, O, carre, START
  */
 
+#include <stdio.h>
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
