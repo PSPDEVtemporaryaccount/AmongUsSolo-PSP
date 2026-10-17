@@ -72,7 +72,7 @@ static void rect(float x, float y, float w, float h,
 
     sceKernelDcacheWritebackRange(rect_v, sizeof(rect_v));
     sceGuDrawArray(GU_TRIANGLES,
-        GU_COLOR_8888 | GU_VERTEX_2F | GU_TRANSFORM_2D,
+        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
         6, 0, rect_v);
 }
 
@@ -92,7 +92,7 @@ static void circle(float cx, float cy, float radius,
 
     sceKernelDcacheWritebackRange(circle_v, sizeof(circle_v));
     sceGuDrawArray(GU_TRIANGLE_FAN,
-        GU_COLOR_8888 | GU_VERTEX_2F | GU_TRANSFORM_2D,
+        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
         20, 0, circle_v);
 }
 
