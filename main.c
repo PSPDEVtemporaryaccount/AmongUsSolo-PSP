@@ -326,11 +326,11 @@ static void initGame(void)
 static int isWalkable(float x, float y)
 {
     /* Les sols sont praticables ; le reste de la carte forme des murs. */
-    if (x >= 15 && x <= 121 && y >= 18 && y <= 74) return 1;
+    if (x >= 15 && x <= 121 && y >= 18 && y <= 80) return 1;
     if (x >= 136 && x <= 249 && y >= 15 && y <= 57) return 1;
-    if (x >= 267 && x <= 352 && y >= 15 && y <= 67) return 1;
-    if (x >= 368 && x <= 464 && y >= 18 && y <= 67) return 1;
-    if (x >= 15 && x <= 85 && y >= 127 && y <= 174) return 1;
+    if (x >= 267 && x <= 352 && y >= 15 && y <= 76) return 1;
+    if (x >= 368 && x <= 464 && y >= 18 && y <= 76) return 1;
+    if (x >= 15 && x <= 98 && y >= 127 && y <= 174) return 1;
     if (x >= 15 && x <= 121 && y >= 186 && y <= 248) return 1;
     if (x >= 140 && x <= 244 && y >= 172 && y <= 246) return 1;
     if (x >= 267 && x <= 352 && y >= 174 && y <= 245) return 1;
@@ -472,6 +472,46 @@ static void drawMap(void)
     drawText(378, 137, "O2", RGB(225,235,245), 1);
     rect(365, 183, 102, 68, RGB(9,13,23)); rect(368, 186, 96, 62, RGB(48,61,77));
     drawText(376, 195, "SHIELDS", RGB(225,235,245), 1);
+
+    /* Details visuels des salles pour casser l'effet de simples rectangles. */
+    /* Cafeteria : grande table centrale et petits terminaux. */
+    rect(157, 28, 72, 17, RGB(28,39,54));
+    rect(163, 30, 60, 13, RGB(95,125,145));
+    rect(176, 27, 10, 4, RGB(120,210,235));
+    rect(201, 27, 10, 4, RGB(120,210,235));
+    /* MedBay : lits et scanner. */
+    rect(25, 43, 24, 21, RGB(24,34,48));
+    rect(28, 46, 18, 15, RGB(115,180,195));
+    rect(54, 43, 24, 21, RGB(24,34,48));
+    rect(57, 46, 18, 15, RGB(115,180,195));
+    rect(88, 40, 20, 24, RGB(30,100,115));
+    /* Weapons and Navigation : consoles. */
+    rect(276, 32, 25, 23, RGB(24,35,49));
+    rect(279, 35, 19, 17, RGB(80,160,190));
+    rect(307, 32, 25, 23, RGB(24,35,49));
+    rect(310, 35, 19, 17, RGB(80,160,190));
+    rect(382, 33, 22, 23, RGB(24,35,49));
+    rect(385, 36, 16, 17, RGB(70,145,185));
+    rect(414, 33, 22, 23, RGB(24,35,49));
+    rect(417, 36, 16, 17, RGB(70,145,185));
+    /* Security cameras, Electrical cables, Storage crates, Admin table. */
+    rect(28, 143, 45, 6, RGB(22,32,46));
+    rect(32, 145, 9, 3, RGB(100,200,225));
+    rect(45, 145, 9, 3, RGB(100,200,225));
+    rect(58, 145, 9, 3, RGB(100,200,225));
+    rect(28, 201, 28, 8, RGB(165,75,70));
+    rect(28, 212, 28, 8, RGB(75,150,190));
+    rect(67, 201, 28, 8, RGB(185,145,65));
+    rect(67, 212, 28, 8, RGB(70,155,95));
+    rect(153, 194, 32, 24, RGB(28,39,53));
+    rect(157, 198, 24, 16, RGB(105,120,135));
+    rect(202, 194, 32, 24, RGB(28,39,53));
+    rect(206, 198, 24, 16, RGB(105,120,135));
+    rect(279, 194, 58, 30, RGB(28,39,53));
+    rect(284, 199, 48, 20, RGB(70,115,145));
+    rect(294, 204, 28, 10, RGB(105,210,225));
+    /* Marquage lumineux du couloir principal. */
+    rect(110, 131, 265, 2, RGB(100,145,170));
 
     rect(45, 47, 8, 8, RGB(255,220,50));
     rect(183, 34, 8, 8, RGB(255,220,50));
@@ -856,6 +896,7 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CROSS && npc[voteCursor].alive) {
             ejectedIndex = voteCursor;
             npc[voteCursor].alive = 0;
+            npc[voteCursor].reported = 1;
             scene = SCENE_EJECT;
         }
         if (pressed & PSP_CTRL_CIRCLE) {
