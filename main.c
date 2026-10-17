@@ -220,7 +220,7 @@ static void drawText(int x, int y, const char *s,
 
             for (row = 0; row < 7; row++) {
                 /* Le bit 6 correspond a la ligne du haut pour tous les glyphes. */
-                if (bits & (1 << (6 - row))) {
+                if (bits & (1 << row)) {
                     rect(
                         (float)(x + i * 6 * scale + col * scale),
                         (float)(y + row * scale),
