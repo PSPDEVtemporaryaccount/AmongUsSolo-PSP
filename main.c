@@ -40,6 +40,8 @@ typedef struct {
     float x, y;
     int alive;
     int color;
+    float dx, dy;
+    int aiTimer;
 } Crewmate;
 
 enum {
@@ -207,7 +209,8 @@ static void drawText(int x, int y, const char *s,
             unsigned char bits = font[idx][col];
 
             for (row = 0; row < 7; row++) {
-                if (bits & (1 << row)) {
+                /* Les glyphes stockent le pixel du haut dans le bit 6. */
+                if (bits & (1 << (6 - row))) {
                     rect(
                         (float)(x + i * 6 * scale + col * scale),
                         (float)(y + row * scale),
@@ -230,13 +233,28 @@ static void drawCentered(int y, const char *s,
 
 static void drawCrewmate(float x, float y, unsigned int color)
 {
-    rect(x, y + 8, 23, 25, color);
-    rect(x + 4, y + 2, 15, 10, color);
-    rect(x + 2, y + 28, 8, 7, color);
-    rect(x + 14, y + 28, 8, 7, color);
-    rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
-    rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
-    rect(x - 5, y + 13, 6, 15, color);
+    unsigned int outline = RGB(7,10,18);
+    unsigned int visorDark = RGB(40,105,145);
+
+    /* Silhouette foncee autour du corps, des jambes et du sac. */
+    rect(x - 1, y + 8, 25, 26, outline);
+    rect(x + 3, y + 1, 17, 12, outline);
+    rect(x + 1, y + 27, 10, 9, outline);
+    rect(x + 13, y + 27, 10, 9, outline);
+    rect(x - 6, y + 12, 8, 17, outline);
+    rect(x + 8, y + 6, 21, 12, outline);
+
+    rect(x, y + 9, 22, 23, color);
+    rect(x + 4, y + 3, 14, 9, color);
+    rect(x + 2, y + 29, 7, 6, color);
+    rect(x + 15, y + 29, 7, 6, color);
+    rect(x - 5, y + 14, 6, 13, color);
+
+    /* La visiere reste bleu clair quelle que soit la couleur du joueur. */
+    rect(x + 10, y + 7, 17, 9, visorDark);
+    rect(x + 11, y + 7, 15, 7, RGB(130,220,245));
+    rect(x + 13, y + 8, 10, 2, RGB(220,250,255));
+    rect(x + 24, y + 10, 2, 4, RGB(90,175,210));
 }
 
 static void drawDead(float x, float y)
@@ -267,9 +285,53 @@ static void initGame(void)
         npc[i].y = (float)(40 + rand() % 180);
         npc[i].alive = 1;
         npc[i].color = rand() % 10;
+        npc[i].dx = (float)((rand() % 5) - 2) * 0.22f;
+        npc[i].dy = (float)((rand() % 5) - 2) * 0.22f;
+        npc[i].aiTimer = 15 + rand() % 50;
     }
 
     scene = SCENE_ROLE;
+}
+
+/* -------------------------------------------------- */
+/* IA DES PNJ                                          */
+/* -------------------------------------------------- */
+
+static void updateNPCs(void)
+{
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        if (!npc[i].alive)
+            continue;
+
+        npc[i].aiTimer--;
+        if (npc[i].aiTimer <= 0) {
+            /* Les PNJ changent regulierement de direction. */
+            npc[i].dx = (float)((rand() % 7) - 3) * 0.18f;
+            npc[i].dy = (float)((rand() % 7) - 3) * 0.18f;
+            npc[i].aiTimer = 18 + rand() % 55;
+        }
+
+        npc[i].x += npc[i].dx;
+        npc[i].y += npc[i].dy;
+
+        if (npc[i].x < 22.0f) {
+            npc[i].x = 22.0f;
+            npc[i].dx = fabsf(npc[i].dx);
+        } else if (npc[i].x > 430.0f) {
+            npc[i].x = 430.0f;
+            npc[i].dx = -fabsf(npc[i].dx);
+        }
+
+        if (npc[i].y < 25.0f) {
+            npc[i].y = 25.0f;
+            npc[i].dy = fabsf(npc[i].dy);
+        } else if (npc[i].y > 218.0f) {
+            npc[i].y = 218.0f;
+            npc[i].dy = -fabsf(npc[i].dy);
+        }
+    }
 }
 
 /* -------------------------------------------------- */
@@ -727,6 +789,9 @@ int main(void)
         oldButtons = pad.Buttons;
 
         handleInput(pad.Buttons, pressed);
+
+        if (scene == SCENE_GAME)
+            updateNPCs();
 
         sceGuStart(GU_DIRECT, guList);
         sceGuClearColor(RGB(0,0,0));
