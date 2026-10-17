@@ -7,9 +7,7 @@ CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
-
 LIBS = -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspkernel -lm
--lpspkernel
 
 BUILD_PRX = 1
 EXTRA_TARGETS = EBOOT.PBP
