@@ -345,6 +345,18 @@ static int isWalkable(float x, float y)
     return 0;
 }
 
+static void resetVoteCursor(void)
+{
+    int i;
+    voteCursor = 0;
+    for (i = 0; i < 5; i++) {
+        if (npc[i].alive) {
+            voteCursor = i;
+            return;
+        }
+    }
+}
+
 static void updateNPCs(void)
 {
     int i, j;
@@ -360,6 +372,7 @@ static void updateNPCs(void)
                 npc[j].reported = 1;
                 meetingReported = 1;
                 voteCursor = 0;
+                resetVoteCursor();
                 scene = SCENE_MEETING;
                 return;
             }
@@ -806,7 +819,8 @@ static void handleInput(unsigned int buttons,
             meetingReported = 0;
             witnessedKill = 0;
             voteCursor = 0;
-            scene = SCENE_MEETING;
+            resetVoteCursor();
+                scene = SCENE_MEETING;
         }
 
         if (pressed & PSP_CTRL_SQUARE) {
@@ -826,7 +840,8 @@ static void handleInput(unsigned int buttons,
                                 witnessedKill = 1;
                                 meetingReported = 1;
                                 npc[i].reported = 1;
-                                scene = SCENE_MEETING;
+                                resetVoteCursor();
+                scene = SCENE_MEETING;
                                 break;
                             }
                         }
@@ -839,7 +854,8 @@ static void handleInput(unsigned int buttons,
                         npc[i].reported = 1;
                         meetingReported = 1;
                         witnessedKill = 0;
-                        scene = SCENE_MEETING;
+                        resetVoteCursor();
+                scene = SCENE_MEETING;
                         break;
                     }
                 }
