@@ -717,42 +717,79 @@ static void handleInput(unsigned int buttons,
                         break;
                     }
                 }
-            } else {
-                for (i = 0; i < 5; i++) {
-                    if (!npc[i].alive && nearNpc(i)) {
-                        scene = SCENE_MEETING;
-                        break;
-                    }
-                }
+            
+    } else {
+        for (i = 0; i < 5; i++) {
+            if (!npc[i].alive && nearNpc(i)) {
+                scene = SCENE_MEETING;
+                break;
             }
         }
+    }
+}
 
-        /* Une victoire imposteur est possible si
-           tous les personnages sont elimines. */
-        if (role == ROLE_IMPOSTOR) {
-            int alive = 0;
+/* Victoire imposteur si tous les personnages sont elimines */
+if (role == ROLE_IMPOSTOR) {
+    int alive = 0;
 
-            for (i = 0; i < 5; i++)
-                if (npc[i].alive)
-                    alive++;
+    for (i = 0; i < 5; i++) {
+        if (npc[i].alive)
+            alive++;
+    }
 
-            if (alive == 0) {
-                win = 1;
+    if (alive == 0) {
+        win = 1;
+        scene = SCENE_END;
+    }
+}
+}
+
+else if (scene == SCENE_TASK) {
+    if (pressed & PSP_CTRL_CROSS) {
+        taskProgress++;
+
+        if (taskProgress >= 3) {
+            tasksDone++;
+
+            if (tasksDone >= tasksTotal) {
+                win = (role == ROLE_CREWMATE);
                 scene = SCENE_END;
+            } else {
+                scene = SCENE_GAME;
             }
         }
     }
 
-    else if (scene == SCENE_TASK) {
-        if (pressed & PSP_CTRL_CROSS) {
-            taskProgress++;
+    if (pressed & PSP_CTRL_CIRCLE) {
+        scene = SCENE_GAME;
+    }
+}
 
-            if (taskProgress >= 3) {
-                tasksDone++;
+else if (scene == SCENE_MEETING) {
+    if (pressed & PSP_CTRL_CROSS) {
+        meetingVotes++;
 
-                if (tasksDone >= tasksTotal) {
-                    win = (role == ROLE_CREWMATE);
-                    scene = SCENE_END;
-                } else {
-                    scene = SCENE_GAME;
-  
+        if (role == ROLE_IMPOSTOR) {
+            win = 0;
+            scene = SCENE_END;
+        } else {
+            scene = SCENE_GAME;
+        }
+    }
+
+    if (pressed & PSP_CTRL_CIRCLE) {
+        scene = SCENE_GAME;
+    }
+}
+
+else if (scene == SCENE_END) {
+    if (pressed & PSP_CTRL_CROSS) {
+        initGame();
+    }
+
+    if (pressed & PSP_CTRL_CIRCLE) {
+        scene = SCENE_MENU;
+        selectedMenu = 0;
+    }
+}
+}
