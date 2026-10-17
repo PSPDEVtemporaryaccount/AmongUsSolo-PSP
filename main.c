@@ -43,6 +43,7 @@ typedef struct {
     float dx, dy;
     int aiTimer;
     int reported;
+    int isImpostor;
 } Crewmate;
 
 enum {
@@ -52,6 +53,7 @@ enum {
     SCENE_GAME,
     SCENE_TASK,
     SCENE_MEETING,
+    SCENE_EJECT,
     SCENE_END
 };
 
@@ -87,6 +89,9 @@ static int animTick = 0;
 static int playerMoving = 0;
 static int witnessedKill = 0;
 static int meetingReported = 0;
+static int voteCursor = 0;
+static int ejectedIndex = -1;
+static int taskCompleted[4] = {0,0,0,0};
 
 static const float speeds[] = {
     0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f
@@ -212,14 +217,10 @@ static void drawText(int x, int y, const char *s,
 
         for (col = 0; col < 5; col++) {
             unsigned char bits = font[idx][col];
-            int isLetter = (s[i] >= 'A' && s[i] <= 'Z') ||
-                           (s[i] >= 'a' && s[i] <= 'z');
 
             for (row = 0; row < 7; row++) {
-                /* Les lettres et chiffres de cette police utilisent
-                   des conventions de bits différentes. */
-                int bit = isLetter ? row : (6 - row);
-                if (bits & (1 << bit)) {
+                /* Le bit 6 correspond a la ligne du haut pour tous les glyphes. */
+                if (bits & (1 << (6 - row))) {
                     rect(
                         (float)(x + i * 6 * scale + col * scale),
                         (float)(y + row * scale),
@@ -295,20 +296,26 @@ static void initGame(void)
     win = 0;
     witnessedKill = 0;
     meetingReported = 0;
+    voteCursor = 0;
+    ejectedIndex = -1;
     playerMoving = 0;
+    memset(taskCompleted, 0, sizeof(taskCompleted));
     role = rand() % 2;
 
-    for (i = 0; i < 5; i++) {
-        npc[i].x = (float)(45 + rand() % 370);
-        npc[i].y = (float)(40 + rand() % 180);
-        npc[i].alive = 1;
-        npc[i].reported = 0;
-        npc[i].color = rand() % 10;
-        npc[i].dx = (float)((rand() % 5) - 2) * 0.22f;
-        npc[i].dy = (float)((rand() % 5) - 2) * 0.22f;
-        npc[i].aiTimer = 15 + rand() % 50;
+    {
+        static const float sx[5] = {72, 180, 310, 405, 300};
+        static const float sy[5] = {96, 130, 95, 150, 210};
+        int impostorNpc = rand() % 5;
+        for (i = 0; i < 5; i++) {
+            npc[i].x = sx[i]; npc[i].y = sy[i];
+            npc[i].alive = 1; npc[i].reported = 0;
+            npc[i].color = (i + 1 + rand() % 8) % 10;
+            npc[i].dx = (float)((rand() % 5) - 2) * 0.22f;
+            npc[i].dy = (float)((rand() % 5) - 2) * 0.22f;
+            npc[i].aiTimer = 15 + rand() % 50;
+            npc[i].isImpostor = (role == ROLE_CREWMATE && i == impostorNpc);
+        }
     }
-
     scene = SCENE_ROLE;
 }
 
