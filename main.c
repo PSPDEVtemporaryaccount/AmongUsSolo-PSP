@@ -1,3 +1,9 @@
+/*
+ * Among Us Solo PSP
+ * Version maison - menu, roles, taches, reunions et skins
+ * Commandes : croix directionnelle, X, O, carre, START
+ */
+
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
@@ -8,348 +14,744 @@
 #include <math.h>
 
 PSP_MODULE_INFO("AmongUsSolo", 0, 1, 0);
-PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
+PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
 #define SW 480
 #define SH 272
 #define BW 512
-#define MW 16
-#define MH 8
-#define TW 28
-#define TH 26
-#define OX 16
-#define OY 48
-#define NPC_COUNT 5
 
-#define COL(r,g,b) GU_RGBA((r),(g),(b),255)
+#define RGB(r,g,b) GU_RGBA(r,g,b,255)
+
+static unsigned int __attribute__((aligned(16))) list[262144];
+static unsigned int __attribute__((aligned(16))) framebuffer[512 * 272];
 
 typedef struct {
     unsigned int color;
     float x, y, z;
 } Vertex;
 
-typedef enum { CREWMATE, IMPOSTOR, ENGINEER, SCIENTIST, SHIFTER } Role;
-
 typedef struct {
-    int x, y, alive;
-    Role role;
-    unsigned int color;
-} Character;
+    float x, y;
+    int alive;
+    int color;
+} Crewmate;
 
-static unsigned int __attribute__((aligned(16))) display_list[262144];
-static Vertex __attribute__((aligned(16))) rect_v[6];
-static Vertex __attribute__((aligned(16))) circle_v[20];
-
-static const char *map[MH] = {
-    "################",
-    "#....#.........#",
-    "#....#..##.....#",
-    "#..............#",
-    "#..##.....##...#",
-    "#..............#",
-    "#.........#....#",
-    "################"
+enum {
+    SCENE_MENU,
+    SCENE_SETTINGS,
+    SCENE_ROLE,
+    SCENE_GAME,
+    SCENE_TASK,
+    SCENE_MEETING,
+    SCENE_END
 };
 
-static Character player, npc[NPC_COUNT];
-static int tasks, task_done[3], frame, ended, victory;
+enum {
+    ROLE_CREWMATE,
+    ROLE_IMPOSTOR
+};
 
-static int task_x[3] = {3, 8, 13};
-static int task_y[3] = {1, 5, 6};
+enum {
+    TASK_WIRES,
+    TASK_CARD,
+    TASK_ASTEROIDS,
+    TASK_VENT
+};
 
-static int wall(int x, int y) {
-    return x < 0 || y < 0 || x >= MW || y >= MH
-        || map[y][x] == '#';
-}
+static int scene = SCENE_MENU;
+static int role = ROLE_CREWMATE;
+static int selectedMenu = 0;
+static int skin = 0;
+static int speedIndex = 2;
+static int tasksDone = 0;
+static int tasksTotal = 4;
+static int taskIndex = 0;
+static int taskProgress = 0;
+static int meetingVotes = 0;
+static int gameTimer = 0;
+static int win = 0;
 
-static void rect(float x, float y, float w, float h,
-                 unsigned int color) {
-    rect_v[0] = (Vertex){color, x,     y,     0.0f};
-    rect_v[1] = (Vertex){color, x + w, y,     0.0f};
-    rect_v[2] = (Vertex){color, x,     y + h, 0.0f};
-    rect_v[3] = (Vertex){color, x + w, y,     0.0f};
-    rect_v[4] = (Vertex){color, x + w, y + h, 0.0f};
-    rect_v[5] = (Vertex){color, x,     y + h, 0.0f};
+static float playerX = 240.0f;
+static float playerY = 145.0f;
 
-    sceKernelDcacheWritebackRange(rect_v, sizeof(rect_v));
-    sceGuDrawArray(GU_TRIANGLES,
-        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-        6, 0, rect_v);
-}
+static const float speeds[] = {
+    0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f
+};
 
-static void circle(float cx, float cy, float radius,
-                   unsigned int color) {
-    int i;
-    circle_v[0] = (Vertex){color, cx, cy, 0.0f};
+static const char *speedNames[] = {
+    "0.5X", "1.0X", "1.5X",
+    "2.0X", "2.5X", "3.0X"
+};
 
-    for (i = 0; i <= 18; i++) {
-        float a = (float)i * 6.2831853f / 18.0f;
-        circle_v[i + 1] = (Vertex){
-            color,
-            cx + cosf(a) * radius,
-            cy + sinf(a) * radius,
-            0.0f
-        };
-    }
+static const unsigned int skins[] = {
+    RGB(40,220,230),   /* Cyan */
+    RGB(230,45,45),    /* Rouge */
+    RGB(45,70,230),    /* Bleu */
+    RGB(50,210,70),    /* Vert */
+    RGB(240,220,45),   /* Jaune */
+    RGB(220,50,210),   /* Rose */
+    RGB(245,130,35),   /* Orange */
+    RGB(235,235,235),  /* Blanc */
+    RGB(120,60,180),   /* Violet */
+    RGB(100,70,45)     /* Marron */
+};
 
-    sceKernelDcacheWritebackRange(circle_v, sizeof(circle_v));
-    sceGuDrawArray(GU_TRIANGLE_FAN,
-        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-        20, 0, circle_v);
-}
+static const char *skinNames[] = {
+    "CYAN", "ROUGE", "BLEU", "VERT", "JAUNE",
+    "ROSE", "ORANGE", "BLANC", "VIOLET", "MARRON"
+};
 
-static void reset_game(void) {
-    player = (Character){2, 3, 1, CREWMATE, COL(30,205,225)};
+static Crewmate npc[5];
 
-    npc[0] = (Character){11,1,1,CREWMATE, COL(80,220,90)};
-    npc[1] = (Character){12,5,1,ENGINEER, COL(255,190,35)};
-    npc[2] = (Character){3,5,1,SCIENTIST, COL(235,235,245)};
-    npc[3] = (Character){9,3,1,IMPOSTOR, COL(240,65,75)};
-    npc[4] = (Character){13,3,1,SHIFTER, COL(185,85,240)};
+static unsigned int oldButtons = 0;
 
-    tasks = 0;
-    task_done[0] = task_done[1] = task_done[2] = 0;
-    frame = ended = victory = 0;
-}
+/* -------------------------------------------------- */
+/* PETITE POLICE PIXEL 5x7                            */
+/* -------------------------------------------------- */
 
-static void move_player(int dx, int dy) {
-    int x = player.x + dx;
-    int y = player.y + dy;
+static const unsigned char font[][5] = {
+    {0,0,0,0,0},             /* espace */
+    {0x7E,0x11,0x11,0x11,0x7E}, /* A */
+    {0x7F,0x49,0x49,0x49,0x36}, /* B */
+    {0x3E,0x41,0x41,0x41,0x22}, /* C */
+    {0x7F,0x41,0x41,0x22,0x1C}, /* D */
+    {0x7F,0x49,0x49,0x49,0x41}, /* E */
+    {0x7F,0x09,0x09,0x09,0x01}, /* F */
+    {0x3E,0x41,0x49,0x49,0x7A}, /* G */
+    {0x7F,0x08,0x08,0x08,0x7F}, /* H */
+    {0x00,0x41,0x7F,0x41,0x00}, /* I */
+    {0x20,0x40,0x41,0x3F,0x01}, /* J */
+    {0x7F,0x08,0x14,0x22,0x41}, /* K */
+    {0x7F,0x40,0x40,0x40,0x40}, /* L */
+    {0x7F,0x02,0x0C,0x02,0x7F}, /* M */
+    {0x7F,0x04,0x08,0x10,0x7F}, /* N */
+    {0x3E,0x41,0x41,0x41,0x3E}, /* O */
+    {0x7F,0x09,0x09,0x09,0x06}, /* P */
+    {0x3E,0x41,0x51,0x21,0x5E}, /* Q */
+    {0x7F,0x09,0x19,0x29,0x46}, /* R */
+    {0x46,0x49,0x49,0x49,0x31}, /* S */
+    {0x01,0x01,0x7F,0x01,0x01}, /* T */
+    {0x3F,0x40,0x40,0x40,0x3F}, /* U */
+    {0x1F,0x20,0x40,0x20,0x1F}, /* V */
+    {0x3F,0x40,0x38,0x40,0x3F}, /* W */
+    {0x63,0x14,0x08,0x14,0x63}, /* X */
+    {0x07,0x08,0x70,0x08,0x07}, /* Y */
+    {0x61,0x51,0x49,0x45,0x43}, /* Z */
 
-    if (!wall(x, y)) {
-        player.x = x;
-        player.y = y;
-    }
-}
+    {0x3E,0x45,0x49,0x51,0x3E}, /* 0 */
+    {0x00,0x21,0x7F,0x01,0x00}, /* 1 */
+    {0x21,0x43,0x45,0x49,0x31}, /* 2 */
+    {0x42,0x41,0x51,0x69,0x46}, /* 3 */
+    {0x0C,0x14,0x24,0x7F,0x04}, /* 4 */
+    {0x72,0x51,0x51,0x51,0x4E}, /* 5 */
+    {0x1E,0x29,0x49,0x49,0x06}, /* 6 */
+    {0x40,0x47,0x48,0x50,0x60}, /* 7 */
+    {0x36,0x49,0x49,0x49,0x36}, /* 8 */
+    {0x30,0x49,0x49,0x4A,0x3C}  /* 9 */
+};
 
-static void interact(void) {
-    int i;
+static int glyphIndex(char c)
+{
+    if (c >= 'a' && c <= 'z')
+        c = (char)(c - 'a' + 'A');
 
-    for (i = 0; i < 3; i++) {
-        if (player.x == task_x[i] && player.y == task_y[i]
-            && !task_done[i]) {
-            task_done[i] = 1;
-            tasks++;
+    if (c == ' ')
+        return 0;
 
-            if (tasks == 3) {
-                ended = 1;
-                victory = 1;
-            }
-            return;
-        }
-    }
-}
+    if (c >= 'A' && c <= 'Z')
+        return c - 'A' + 1;
 
-static void npc_turn(void) {
-    int i;
+    if (c >= '0' && c <= '9')
+        return c - '0' + 27;
 
-    for (i = 0; i < NPC_COUNT; i++) {
-        int dx = 0, dy = 0;
-
-        if (!npc[i].alive || frame % 12 != i * 2)
-            continue;
-
-        switch (rand() % 4) {
-            case 0: dx = 1; break;
-            case 1: dx = -1; break;
-            case 2: dy = 1; break;
-            default: dy = -1; break;
-        }
-
-        if (!wall(npc[i].x + dx, npc[i].y + dy)) {
-            npc[i].x += dx;
-            npc[i].y += dy;
-        }
-    }
-
-    if (frame > 180) {
-        for (i = 0; i < NPC_COUNT; i++) {
-            if (!npc[i].alive) continue;
-            if (npc[i].role != IMPOSTOR &&
-                npc[i].role != SHIFTER) continue;
-
-            if (npc[i].x == player.x &&
-                npc[i].y == player.y) {
-                ended = 1;
-                victory = 0;
-                return;
-            }
-        }
-    }
-}
-
-static void draw_terminal(int x, int y, int done) {
-    float px = OX + x * TW;
-    float py = OY + y * TH;
-
-    rect(px + 5, py + 7, 18, 13, COL(25,35,50));
-    rect(px + 7, py + 8, 14, 8,
-         done ? COL(65,235,125) : COL(40,220,245));
-    rect(px + 9, py + 10, 5, 2, COL(230,255,255));
-    rect(px + 8, py + 20, 3, 2, COL(170,185,205));
-    rect(px + 17, py + 20, 3, 2, COL(170,185,205));
-}
-
-static void draw_crew(int tx, int ty, unsigned int color) {
-    float x = OX + tx * TW + TW / 2;
-    float y = OY + ty * TH + TH / 2;
-
-    rect(x - 7, y + 2, 5, 7, color);
-    rect(x + 2, y + 2, 5, 7, color);
-    rect(x - 8, y - 5, 16, 12, color);
-    circle(x, y - 5, 8, color);
-
-    rect(x - 5, y - 8, 11, 6, COL(20,70,100));
-    rect(x - 4, y - 7, 9, 4, COL(100,225,250));
-    rect(x - 3, y - 7, 3, 1, COL(245,255,255));
-}
-
-static void draw_world(void) {
-    int x, y, i;
-
-    rect(0, 0, SW, SH, COL(12,20,35));
-    rect(0, 0, SW, 42, COL(22,32,52));
-    rect(10, 9, 120, 8, COL(50,65,82));
-    rect(10, 9, 120 * tasks / 3, 8, COL(65,235,125));
-
-    for (i = 0; i < 3; i++) {
-        rect(140 + i * 20, 8, 14, 14,
-             task_done[i] ? COL(65,235,125) : COL(80,100,125));
-        rect(143 + i * 20, 11, 8, 8,
-             task_done[i] ? COL(210,255,220) : COL(35,50,70));
-    }
-
-    for (y = 0; y < MH; y++) {
-        for (x = 0; x < MW; x++) {
-            float px = OX + x * TW;
-            float py = OY + y * TH;
-
-            if (map[y][x] == '#') {
-                rect(px, py, TW, TH, COL(65,82,105));
-                rect(px + 2, py + 2, TW - 4, TH - 5,
-                     COL(38,52,72));
-                rect(px + 3, py + 3, TW - 6, 2,
-                     COL(95,120,145));
-            } else {
-                rect(px, py, TW, TH,
-                     ((x + y) % 2) ? COL(155,174,190)
-                                   : COL(145,164,181));
-                rect(px + 2, py + 2, TW - 4, TH - 4,
-                     ((x + y) % 2) ? COL(125,148,166)
-                                   : COL(132,153,171));
-                rect(px + 3, py + 3, 2, 2, COL(180,200,210));
-            }
-        }
-    }
-
-    for (i = 0; i < 3; i++)
-        draw_terminal(task_x[i], task_y[i], task_done[i]);
-
-    for (i = 0; i < NPC_COUNT; i++) {
-        if (npc[i].alive)
-            draw_crew(npc[i].x, npc[i].y, npc[i].color);
-    }
-    draw_crew(player.x, player.y, player.color);
-
-    rect(0, 258, SW, 14, COL(22,32,52));
-    circle(18, 265, 4, COL(210,225,245));
-    rect(28, 262, 18, 6, COL(70,100,135));
-    circle(65, 265, 4, COL(65,235,125));
-    rect(75, 262, 70, 6, COL(70,100,135));
-
-    if (ended) {
-        rect(72, 88, 336, 94, COL(8,15,28));
-        rect(78, 94, 324, 82,
-             victory ? COL(25,115,75) : COL(155,35,50));
-
-        if (victory) {
-            rect(205, 126, 18, 7, COL(240,255,245));
-            rect(217, 119, 8, 8, COL(240,255,245));
-            rect(217, 132, 8, 8, COL(240,255,245));
-            circle(240, 135, 23, COL(65,235,125));
-            circle(240, 135, 14, COL(25,115,75));
-        } else {
-            rect(218, 115, 12, 40, COL(255,230,230));
-            rect(204, 129, 40, 12, COL(255,230,230));
-        }
-
-        rect(150, 157, 180, 5, COL(230,240,250));
-    }
-}
-
-int main(void) {
-    SceCtrlData pad, old;
-    int move_delay = 0;
-
-    sceGuInit();
-    sceGuStart(GU_DIRECT, display_list);
-    sceGuDrawBuffer(GU_PSM_8888, (void *)0, BW);
-    sceGuDispBuffer(SW, SH, (void *)0x88000, BW);
-    sceGuDepthBuffer((void *)0x110000, BW);
-    sceGuOffset(2048 - SW / 2, 2048 - SH / 2);
-    sceGuViewport(2048, 2048, SW, SH);
-    sceGuScissor(0, 0, SW, SH);
-    sceGuEnable(GU_SCISSOR_TEST);
-    sceGuDisable(GU_DEPTH_TEST);
-    sceGuDisable(GU_TEXTURE_2D);
-    sceGuFinish();
-    sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
-    sceGuDisplay(GU_TRUE);
-
-    sceCtrlSetSamplingCycle(0);
-    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-    memset(&old, 0, sizeof(old));
-    srand(12345);
-    reset_game();
-
-    while (1) {
-        int dx = 0, dy = 0;
-        sceCtrlReadBufferPositive(&pad, 1);
-
-        if (ended && (pad.Buttons & PSP_CTRL_START) &&
-            !(old.Buttons & PSP_CTRL_START)) {
-            reset_game();
-        }
-
-        if (!ended) {
-            if (pad.Buttons & PSP_CTRL_UP) dy = -1;
-            if (pad.Buttons & PSP_CTRL_DOWN) dy = 1;
-            if (pad.Buttons & PSP_CTRL_LEFT) dx = -1;
-            if (pad.Buttons & PSP_CTRL_RIGHT) dx = 1;
-
-            if (pad.Ly < 70) dy = -1;
-            if (pad.Ly > 185) dy = 1;
-            if (pad.Lx < 70) dx = -1;
-            if (pad.Lx > 185) dx = 1;
-
-            if (++move_delay >= 6) {
-                if (dx || dy) move_player(dx, dy);
-                move_delay = 0;
-            }
-
-            if ((pad.Buttons & PSP_CTRL_CROSS) &&
-                !(old.Buttons & PSP_CTRL_CROSS))
-                interact();
-
-            if (!ended) npc_turn();
-            frame++;
-        }
-
-        old = pad;
-
-        sceGuStart(GU_DIRECT, display_list);
-        sceGuClearColor(COL(12,20,35));
-        sceGuClearDepth(0);
-        sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
-        draw_world();
-        sceGuFinish();
-        sceGuSync(0, 0);
-        sceDisplayWaitVblankStart();
-        sceGuSwapBuffers();
-    }
-
-    sceGuTerm();
-    sceKernelExitGame();
     return 0;
 }
+
+/* -------------------------------------------------- */
+/* DESSIN GU                                          */
+/* -------------------------------------------------- */
+
+static void rect(float x, float y, float w, float h,
+                 unsigned int color)
+{
+    Vertex *v = (Vertex *)sceGuGetMemory(sizeof(Vertex) * 2);
+
+    v[0].color = color;
+    v[0].x = x;
+    v[0].y = y;
+    v[0].z = 0.0f;
+
+    v[1].color = color;
+    v[1].x = x + w;
+    v[1].y = y + h;
+    v[1].z = 0.0f;
+
+    sceGuDrawArray(
+        GU_SPRITES,
+        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+        2, 0, v
+    );
+}
+
+static void box(float x, float y, float w, float h,
+                unsigned int color)
+{
+    rect(x, y, w, h, color);
+}
+
+static void drawText(int x, int y, const char *s,
+                     unsigned int color, int scale)
+{
+    int i, col, row;
+
+    if (!s)
+        return;
+
+    for (i = 0; s[i] != '\0'; i++) {
+        int idx = glyphIndex(s[i]);
+
+        for (col = 0; col < 5; col++) {
+            unsigned char bits = font[idx][col];
+
+            for (row = 0; row < 7; row++) {
+                if (bits & (1 << row)) {
+                    rect(
+                        (float)(x + i * 6 * scale + col * scale),
+                        (float)(y + row * scale),
+                        (float)scale,
+                        (float)scale,
+                        color
+                    );
+                }
+            }
+        }
+    }
+}
+
+static void drawCentered(int y, const char *s,
+                         unsigned int color, int scale)
+{
+    int len = (int)strlen(s);
+    int width = len * 6 * scale;
+    drawText((SW - width) / 2, y, s, color, scale);
+}
+
+static void drawCrewmate(float x, float y, unsigned int color)
+{
+    /* Corps */
+    rect(x, y + 8, 23, 25, color);
+
+    /* Haut du corps */
+    rect(x + 4, y + 2, 15, 10, color);
+
+    /* Jambes */
+    rect(x + 2, y + 28, 8, 7, color);
+    rect(x + 14, y + 28, 8, 7, color);
+
+    /* Visiere */
+    rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
+    rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
+
+    /* Sac */
+    rect(x - 5, y + 13, 6, 15, color);
+}
+
+static void drawDead(float x, float y)
+{
+    rect(x, y + 12, 24, 8, RGB(180,30,30));
+    rect(x + 4, y + 9, 5, 5, RGB(180,30,30));
+    rect(x + 14, y + 9, 5, 5, RGB(180,30,30));
+    rect(x + 10, y + 11, 3, 3, RGB(230,220,210));
+}
+
+/* -------------------------------------------------- */
+/* INITIALISATION DU JEU                              */
+/* -------------------------------------------------- */
+
+static void initGame(void)
+{
+    int i;
+
+    playerX = 240.0f;
+    playerY = 145.0f;
+
+    tasksDone = 0;
+    taskProgress = 0;
+    gameTimer = 0;
+    meetingVotes = 0;
+
+    role = rand() % 2;
+
+    for (i = 0; i < 5; i++) {
+        npc[i].x = (float)(70 + rand() % 340);
+        npc[i].y = (float)(65 + rand() % 150);
+        npc[i].alive = 1;
+        npc[i].color = rand() % 10;
+    }
+
+    scene = SCENE_ROLE;
+}
+
+/* -------------------------------------------------- */
+/* MENU PRINCIPAL                                     */
+/* -------------------------------------------------- */
+
+static void drawMenu(void)
+{
+    int i;
+
+    rect(0, 0, SW, SH, RGB(12,17,34));
+
+    /* Fond décoratif */
+    rect(0, 200, SW, 72, RGB(20,28,50));
+    rect(20, 25, 4, 80, RGB(45,80,130));
+    rect(456, 45, 4, 100, RGB(45,80,130));
+
+    drawCentered(22, "AMONG US SOLO PSP",
+                 RGB(255,255,255), 2);
+
+    drawCrewmate(28, 65, skins[skin]);
+
+    {
+        const char *items[] = {
+            "JOUER",
+            "PARAMETRES",
+            "QUITTER"
+        };
+
+        for (i = 0; i < 3; i++) {
+            unsigned int c =
+                (selectedMenu == i)
+                ? RGB(50,210,255)
+                : RGB(210,220,240);
+
+            drawCentered(100 + i * 32, items[i], c, 2);
+        }
+    }
+
+    drawCentered(226, "X VALIDER", RGB(255,255,255), 1);
+    drawCentered(242, "FLECHES NAVIGUER", RGB(170,190,220), 1);
+}
+
+/* -------------------------------------------------- */
+/* PARAMETRES                                         */
+/* -------------------------------------------------- */
+
+static void drawSettings(void)
+{
+    rect(0, 0, SW, SH, RGB(14,20,38));
+
+    drawCentered(18, "PARAMETRES", RGB(255,255,255), 2);
+
+    drawText(35, 65, "COULEUR", RGB(255,255,255), 2);
+    drawCrewmate(205, 55, skins[skin]);
+    drawText(280, 70, skinNames[skin], skins[skin], 2);
+
+    drawText(35, 125, "VITESSE", RGB(255,255,255), 2);
+    drawText(280, 130, speedNames[speedIndex],
+             RGB(50,220,255), 2);
+
+    drawText(35, 170, "GAUCHE DROITE COULEUR",
+             RGB(190,200,220), 1);
+    drawText(35, 187, "HAUT BAS VITESSE",
+             RGB(190,200,220), 1);
+
+    drawCentered(225, "X SAUVER  O RETOUR",
+                 RGB(255,255,255), 1);
+}
+
+/* -------------------------------------------------- */
+/* CARTE                                              */
+/* -------------------------------------------------- */
+
+static void drawMap(void)
+{
+    int i;
+
+    rect(0, 0, SW, SH, RGB(26,31,43));
+
+    /* Pieces et couloirs */
+    rect(15, 20, 180, 85, RGB(42,52,68));
+    rect(285, 20, 180, 85, RGB(42,52,68));
+    rect(15, 155, 180, 95, RGB(42,52,68));
+    rect(285, 155, 180, 95, RGB(42,52,68));
+    rect(195, 55, 90, 160, RGB(50,60,76));
+
+    /* Contours */
+    rect(15, 20, 180, 3, RGB(100,120,150));
+    rect(15, 102, 180, 3, RGB(100,120,150));
+    rect(285, 20, 180, 3, RGB(100,120,150));
+    rect(285, 102, 180, 3, RGB(100,120,150));
+
+    drawText(30, 28, "CAFETERIA", RGB(180,195,215), 1);
+    drawText(300, 28, "ADMIN", RGB(180,195,215), 1);
+    drawText(30, 165, "ELECTRICITE", RGB(180,195,215), 1);
+    drawText(300, 165, "MEDBAY", RGB(180,195,215), 1);
+
+    /* Emplacements des taches */
+    rect(65, 65, 12, 12, RGB(255,220,50));
+    rect(360, 65, 12, 12, RGB(255,220,50));
+    rect(65, 195, 12, 12, RGB(255,220,50));
+    rect(360, 195, 12, 12, RGB(255,220,50));
+
+    /* Personnages */
+    for (i = 0; i < 5; i++) {
+        if (npc[i].alive) {
+            drawCrewmate(npc[i].x, npc[i].y,
+                         skins[npc[i].color]);
+        } else {
+            drawDead(npc[i].x, npc[i].y);
+        }
+    }
+
+    drawCrewmate(playerX, playerY, skins[skin]);
+
+    /* Interface */
+    rect(0, 0, SW, 18, RGB(5,8,18));
+
+    {
+        char buf[40];
+        sprintf(buf, "TACHES %d/%d", tasksDone, tasksTotal);
+        drawText(8, 5, buf, RGB(255,255,255), 1);
+    }
+
+    rect(8, 22, 105, 5, RGB(60,60,70));
+
+    if (tasksTotal > 0)
+        rect(8, 22, 105.0f * tasksDone / tasksTotal, 5,
+             RGB(50,230,100));
+}
+
+/* -------------------------------------------------- */
+/* ECRAN DE REVELATION DU ROLE                        */
+/* -------------------------------------------------- */
+
+static void drawRole(void)
+{
+    rect(0, 0, SW, SH, RGB(10,12,25));
+
+    if (role == ROLE_IMPOSTOR) {
+        drawCentered(35, "TON ROLE", RGB(255,255,255), 2);
+        drawCentered(95, "IMPOSTEUR", RGB(255,50,50), 3);
+        drawCentered(155, "SABOTE ET ELIMINE",
+                     RGB(255,190,190), 1);
+    } else {
+        drawCentered(35, "TON ROLE", RGB(255,255,255), 2);
+        drawCentered(95, "EQUIPIER", RGB(60,220,255), 3);
+        drawCentered(155, "TERMINE LES TACHES",
+                     RGB(200,230,255), 1);
+    }
+
+    drawCrewmate(225, 185, skins[skin]);
+    drawCentered(244, "X POUR CONTINUER",
+                 RGB(255,255,255), 1);
+}
+
+/* -------------------------------------------------- */
+/* MINI-JEUX DE TACHES                                */
+/* -------------------------------------------------- */
+
+static const char *taskNames[] = {
+    "REPARER LES FILS",
+    "CARTE MAGNETIQUE",
+    "ASTEROIDES",
+    "NETTOYER LE VENT"
+};
+
+static void drawTask(void)
+{
+    rect(0, 0, SW, SH, RGB(12,22,36));
+
+    drawCentered(15, taskNames[taskIndex],
+                 RGB(255,255,255), 2);
+
+    if (taskIndex == TASK_WIRES) {
+        drawText(35, 60, "RELIE LES FILS",
+                 RGB(255,220,80), 1);
+
+        rect(50, 95, 55, 18, RGB(220,60,60));
+        rect(150, 95, 55, 18, RGB(60,220,100));
+        rect(250, 95, 55, 18, RGB(70,130,255));
+        rect(350, 95, 55, 18, RGB(245,210,50));
+
+        rect(50, 125, 55, 18, RGB(60,220,100));
+        rect(150, 125, 55, 18, RGB(220,60,60));
+        rect(250, 125, 55, 18, RGB(245,210,50));
+        rect(350, 125, 55, 18, RGB(70,130,255));
+
+        drawCentered(180, "X POUR CONNECTER",
+                     RGB(255,255,255), 1);
+    }
+    else if (taskIndex == TASK_CARD) {
+        rect(125, 65, 230, 100, RGB(50,65,85));
+        rect(145, 85, 190, 60, RGB(210,220,225));
+        rect(160, 95, 45, 30, RGB(50,120,170));
+        rect(220, 95, 90, 5, RGB(70,80,95));
+        rect(220, 110, 70, 5, RGB(70,80,95));
+
+        drawCentered(185, "PASSE LA CARTE",
+                     RGB(255,255,255), 1);
+    }
+    else if (taskIndex == TASK_ASTEROIDS) {
+        rect(60, 55, 360, 120, RGB(5,10,25));
+
+        rect(100, 80, 12, 12, RGB(170,170,180));
+        rect(170, 130, 10, 10, RGB(200,180,140));
+        rect(250, 95, 15, 15, RGB(160,170,190));
+        rect(330, 145, 12, 12, RGB(190,190,190));
+        rect(380, 75, 9, 9, RGB(190,170,150));
+
+        drawCentered(190, "DETRUIS LES ASTEROIDES",
+                     RGB(255,255,255), 1);
+    }
+    else {
+        rect(165, 65, 150, 95, RGB(55,65,75));
+        rect(180, 80, 120, 65, RGB(15,20,28));
+        rect(195, 95, 90, 35, RGB(35,45,60));
+
+        drawCentered(185, "NETTOIE LE VENT",
+                     RGB(255,255,255), 1);
+    }
+
+    {
+        char buf[32];
+        sprintf(buf, "PROGRESSION %d/3", taskProgress);
+        drawCentered(215, buf, RGB(70,240,140), 1);
+    }
+
+    drawCentered(245, "X ACTION  O QUITTER",
+                 RGB(255,255,255), 1);
+}
+
+/* -------------------------------------------------- */
+/* REUNION                                             */
+/* -------------------------------------------------- */
+
+static void drawMeeting(void)
+{
+    rect(0, 0, SW, SH, RGB(25,12,20));
+
+    rect(95, 35, 290, 170, RGB(65,35,40));
+    rect(110, 48, 260, 145, RGB(85,48,52));
+
+    drawCentered(15, "REUNION D URGENCE",
+                 RGB(255,255,255), 2);
+
+    drawCentered(65, "QUI EST SUSPECT ?",
+                 RGB(255,220,220), 1);
+
+    drawCentered(100, "1 ROUGE", RGB(255,70,70), 1);
+    drawCentered(120, "2 BLEU", RGB(90,140,255), 1);
+    drawCentered(140, "3 VERT", RGB(70,240,120), 1);
+
+    drawCentered(175, "X VOTER",
+                 RGB(255,255,255), 1);
+    drawCentered(220, "O REPRENDRE LA PARTIE",
+                 RGB(200,200,220), 1);
+}
+
+/* -------------------------------------------------- */
+/* FIN DE PARTIE                                      */
+/* -------------------------------------------------- */
+
+static void drawEnd(void)
+{
+    rect(0, 0, SW, SH, RGB(8,12,24));
+
+    if (win)
+        drawCentered(65, "VICTOIRE !", RGB(50,255,120), 3);
+    else
+        drawCentered(65, "DEFAITE !", RGB(255,60,60), 3);
+
+    drawCentered(130, "PARTIE TERMINEE",
+                 RGB(255,255,255), 1);
+
+    drawCentered(190, "X REJOUER",
+                 RGB(255,255,255), 1);
+    drawCentered(210, "O MENU",
+                 RGB(190,200,220), 1);
+}
+
+/* -------------------------------------------------- */
+/* PROXIMITE                                           */
+/* -------------------------------------------------- */
+
+static int nearNpc(int index)
+{
+    float dx = playerX - npc[index].x;
+    float dy = playerY - npc[index].y;
+
+    return (dx * dx + dy * dy) < 1600.0f;
+}
+
+static int nearTask(void)
+{
+    float tx[] = {65, 360, 65, 360};
+    float ty[] = {65, 65, 195, 195};
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        float dx = playerX - tx[i];
+        float dy = playerY - ty[i];
+
+        if (dx * dx + dy * dy < 2300.0f)
+            return i;
+    }
+
+    return -1;
+}
+
+/* -------------------------------------------------- */
+/* COMMANDES                                          */
+/* -------------------------------------------------- */
+
+static void handleInput(unsigned int buttons,
+                        unsigned int pressed)
+{
+    int i;
+
+    if (scene == SCENE_MENU) {
+        if (pressed & PSP_CTRL_UP) {
+            selectedMenu--;
+            if (selectedMenu < 0)
+                selectedMenu = 2;
+        }
+
+        if (pressed & PSP_CTRL_DOWN) {
+            selectedMenu++;
+            if (selectedMenu > 2)
+                selectedMenu = 0;
+        }
+
+        if (pressed & PSP_CTRL_CROSS) {
+            if (selectedMenu == 0) {
+                initGame();
+            } else if (selectedMenu == 1) {
+                scene = SCENE_SETTINGS;
+            } else {
+                sceKernelExitGame();
+            }
+        }
+    }
+
+    else if (scene == SCENE_SETTINGS) {
+        if (pressed & PSP_CTRL_LEFT) {
+            skin--;
+            if (skin < 0)
+                skin = 9;
+        }
+
+        if (pressed & PSP_CTRL_RIGHT) {
+            skin++;
+            if (skin > 9)
+                skin = 0;
+        }
+
+        if (pressed & PSP_CTRL_UP) {
+            speedIndex++;
+            if (speedIndex > 5)
+                speedIndex = 0;
+        }
+
+        if (pressed & PSP_CTRL_DOWN) {
+            speedIndex--;
+            if (speedIndex < 0)
+                speedIndex = 5;
+        }
+
+        if (pressed & PSP_CTRL_CIRCLE)
+            scene = SCENE_MENU;
+
+        if (pressed & PSP_CTRL_CROSS)
+            scene = SCENE_MENU;
+    }
+
+    else if (scene == SCENE_ROLE) {
+        if (pressed & PSP_CTRL_CROSS)
+            scene = SCENE_GAME;
+    }
+
+    else if (scene == SCENE_GAME) {
+        float speed = speeds[speedIndex];
+
+        if (buttons & PSP_CTRL_LEFT)
+            playerX -= speed;
+
+        if (buttons & PSP_CTRL_RIGHT)
+            playerX += speed;
+
+        if (buttons & PSP_CTRL_UP)
+            playerY -= speed;
+
+        if (buttons & PSP_CTRL_DOWN)
+            playerY += speed;
+
+        if (playerX < 15) playerX = 15;
+        if (playerX > 435) playerX = 435;
+        if (playerY < 25) playerY = 25;
+        if (playerY > 225) playerY = 225;
+
+        /* Interagir avec une tache */
+        if (pressed & PSP_CTRL_CROSS) {
+            int t = nearTask();
+
+            if (t >= 0 && tasksDone < tasksTotal) {
+                taskIndex = t;
+                taskProgress = 0;
+                scene = SCENE_TASK;
+            }
+        }
+
+        /* Reunion d'urgence */
+        if (pressed & PSP_CTRL_START)
+            scene = SCENE_MEETING;
+
+        /* Imposteur : eliminer un personnage proche.
+           Equipier : signaler un corps proche. */
+        if (pressed & PSP_CTRL_SQUARE) {
+            if (role == ROLE_IMPOSTOR) {
+                for (i = 0; i < 5; i++) {
+                    if (npc[i].alive && nearNpc(i)) {
+                        npc[i].alive = 0;
+                        break;
+                    }
+                }
+            } else {
+                for (i = 0; i < 5; i++) {
+                    if (!npc[i].alive && nearNpc(i)) {
+                        scene = SCENE_MEETING;
+                        break;
+                    }
+                }
+            }
+        }
+
+        /* Une victoire imposteur est possible si
+           tous les personnages sont elimines. */
+        if (role == ROLE_IMPOSTOR) {
+            int alive = 0;
+
+            for (i = 0; i < 5; i++)
+                if (npc[i].alive)
+                    alive++;
+
+            if (alive == 0) {
+                win = 1;
+                scene = SCENE_END;
+            }
+        }
+    }
+
+    else if (scene == SCENE_TASK) {
+        if (pressed & PSP_CTRL_CROSS) {
+            taskProgress++;
+
+            if (taskProgress >= 3) {
+                tasksDone++;
+
+                if (tasksDone >= tasksTotal) {
+                    win = (role == ROLE_CREWMATE);
+                    scene = SCENE_END;
+                } else {
+                    scene = SCENE_GAME;
+  
