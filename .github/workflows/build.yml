@@ -1,0 +1,27 @@
+
+name: Build Among Us Solo PSP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: pspdev/pspdev:latest
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Compile PSP game
+        run: make
+
+      - name: Upload EBOOT.PBP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsSolo-EBOOT
+          path: EBOOT.PBP
+          if-no-files-found: error
+          
