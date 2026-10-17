@@ -42,6 +42,7 @@ typedef struct {
     int color;
     float dx, dy;
     int aiTimer;
+    int reported;
 } Crewmate;
 
 enum {
@@ -82,6 +83,10 @@ static float playerY = 125.0f;
 
 static int win = 0;
 static unsigned int oldButtons = 0;
+static int animTick = 0;
+static int playerMoving = 0;
+static int witnessedKill = 0;
+static int meetingReported = 0;
 
 static const float speeds[] = {
     0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f
@@ -207,10 +212,14 @@ static void drawText(int x, int y, const char *s,
 
         for (col = 0; col < 5; col++) {
             unsigned char bits = font[idx][col];
+            int isLetter = (s[i] >= 'A' && s[i] <= 'Z') ||
+                           (s[i] >= 'a' && s[i] <= 'z');
 
             for (row = 0; row < 7; row++) {
-                /* Les glyphes stockent le pixel du haut dans le bit 6. */
-                if (bits & (1 << (6 - row))) {
+                /* Les lettres et chiffres de cette police utilisent
+                   des conventions de bits différentes. */
+                int bit = isLetter ? row : (6 - row);
+                if (bits & (1 << bit)) {
                     rect(
                         (float)(x + i * 6 * scale + col * scale),
                         (float)(y + row * scale),
@@ -235,19 +244,25 @@ static void drawCrewmate(float x, float y, unsigned int color)
 {
     unsigned int outline = RGB(7,10,18);
     unsigned int visorDark = RGB(40,105,145);
+    int isPlayer = fabsf(x - playerX) < 0.1f &&
+                   fabsf(y - playerY) < 0.1f;
+    int walking = isPlayer ? playerMoving : 1;
+    int step = walking ? ((animTick / 8) & 1) : 0;
+    int leftLegY = step ? 28 : 30;
+    int rightLegY = step ? 30 : 28;
 
     /* Silhouette foncee autour du corps, des jambes et du sac. */
     rect(x - 1, y + 8, 25, 26, outline);
     rect(x + 3, y + 1, 17, 12, outline);
-    rect(x + 1, y + 27, 10, 9, outline);
-    rect(x + 13, y + 27, 10, 9, outline);
+    rect(x + 1, y + leftLegY - 2, 10, 9, outline);
+    rect(x + 13, y + rightLegY - 2, 10, 9, outline);
     rect(x - 6, y + 12, 8, 17, outline);
     rect(x + 8, y + 6, 21, 12, outline);
 
     rect(x, y + 9, 22, 23, color);
     rect(x + 4, y + 3, 14, 9, color);
-    rect(x + 2, y + 29, 7, 6, color);
-    rect(x + 15, y + 29, 7, 6, color);
+    rect(x + 2, y + leftLegY, 7, 6, color);
+    rect(x + 15, y + rightLegY, 7, 6, color);
     rect(x - 5, y + 14, 6, 13, color);
 
     /* La visiere reste bleu clair quelle que soit la couleur du joueur. */
@@ -278,12 +293,16 @@ static void initGame(void)
     tasksDone = 0;
     taskProgress = 0;
     win = 0;
+    witnessedKill = 0;
+    meetingReported = 0;
+    playerMoving = 0;
     role = rand() % 2;
 
     for (i = 0; i < 5; i++) {
         npc[i].x = (float)(45 + rand() % 370);
         npc[i].y = (float)(40 + rand() % 180);
         npc[i].alive = 1;
+        npc[i].reported = 0;
         npc[i].color = rand() % 10;
         npc[i].dx = (float)((rand() % 5) - 2) * 0.22f;
         npc[i].dy = (float)((rand() % 5) - 2) * 0.22f;
@@ -299,15 +318,29 @@ static void initGame(void)
 
 static void updateNPCs(void)
 {
-    int i;
+    int i, j;
 
     for (i = 0; i < 5; i++) {
         if (!npc[i].alive)
             continue;
 
+        /* Les témoins peuvent signaler un corps à proximité. */
+        for (j = 0; j < 5; j++) {
+            float dx, dy;
+            if (npc[j].alive || !npc[j].reported == 0 || i == j)
+                continue;
+            dx = npc[i].x - npc[j].x;
+            dy = npc[i].y - npc[j].y;
+            if (dx * dx + dy * dy < 900.0f) {
+                npc[j].reported = 1;
+                meetingReported = 1;
+                scene = SCENE_MEETING;
+                return;
+            }
+        }
+
         npc[i].aiTimer--;
         if (npc[i].aiTimer <= 0) {
-            /* Les PNJ changent regulierement de direction. */
             npc[i].dx = (float)((rand() % 7) - 3) * 0.18f;
             npc[i].dy = (float)((rand() % 7) - 3) * 0.18f;
             npc[i].aiTimer = 18 + rand() % 55;
@@ -398,28 +431,42 @@ static void drawMap(void)
     int i;
     char buf[32];
 
-    rect(0, 0, SW, SH, RGB(26,31,43));
+    /* Plan compact inspire de The Skeld avec salles et couloirs. */
+    rect(0, 0, SW, SH, RGB(22,27,39));
 
-    rect(15, 20, 180, 85, RGB(42,52,68));
-    rect(285, 20, 180, 85, RGB(42,52,68));
-    rect(15, 155, 180, 95, RGB(42,52,68));
-    rect(285, 155, 180, 95, RGB(42,52,68));
-    rect(195, 55, 90, 160, RGB(50,60,76));
+    rect(92, 111, 300, 42, RGB(65,73,86));
+    rect(185, 48, 45, 168, RGB(65,73,86));
+    rect(35, 78, 150, 40, RGB(65,73,86));
+    rect(292, 72, 145, 42, RGB(65,73,86));
+    rect(92, 148, 42, 76, RGB(65,73,86));
+    rect(340, 148, 42, 76, RGB(65,73,86));
 
-    rect(15, 20, 180, 3, RGB(100,120,150));
-    rect(15, 102, 180, 3, RGB(100,120,150));
-    rect(285, 20, 180, 3, RGB(100,120,150));
-    rect(285, 102, 180, 3, RGB(100,120,150));
+    rect(12, 15, 112, 62, RGB(9,13,23)); rect(15, 18, 106, 56, RGB(50,62,78));
+    drawText(25, 29, "MEDBAY", RGB(225,235,245), 1);
+    rect(133, 12, 119, 48, RGB(9,13,23)); rect(136, 15, 113, 42, RGB(58,68,83));
+    drawText(147, 23, "CAFETERIA", RGB(225,235,245), 1);
+    rect(264, 12, 91, 58, RGB(9,13,23)); rect(267, 15, 85, 52, RGB(48,61,77));
+    drawText(275, 23, "WEAPONS", RGB(225,235,245), 1);
+    rect(365, 15, 102, 55, RGB(9,13,23)); rect(368, 18, 96, 49, RGB(48,61,77));
+    drawText(375, 26, "NAV", RGB(225,235,245), 1);
+    rect(12, 124, 76, 53, RGB(9,13,23)); rect(15, 127, 70, 47, RGB(52,63,79));
+    drawText(20, 137, "SECURITY", RGB(225,235,245), 1);
+    rect(12, 183, 112, 68, RGB(9,13,23)); rect(15, 186, 106, 62, RGB(48,61,77));
+    drawText(23, 195, "ELECTRIC", RGB(225,235,245), 1);
+    rect(137, 169, 110, 80, RGB(9,13,23)); rect(140, 172, 104, 74, RGB(48,61,77));
+    drawText(153, 182, "STORAGE", RGB(225,235,245), 1);
+    rect(264, 171, 91, 77, RGB(9,13,23)); rect(267, 174, 85, 71, RGB(48,61,77));
+    drawText(279, 184, "ADMIN", RGB(225,235,245), 1);
+    rect(365, 124, 102, 53, RGB(9,13,23)); rect(368, 127, 96, 47, RGB(52,63,79));
+    drawText(378, 137, "O2", RGB(225,235,245), 1);
+    rect(365, 183, 102, 68, RGB(9,13,23)); rect(368, 186, 96, 62, RGB(48,61,77));
+    drawText(376, 195, "SHIELDS", RGB(225,235,245), 1);
 
-    drawText(30, 28, "CAFETERIA", RGB(180,195,215), 1);
-    drawText(300, 28, "ADMIN", RGB(180,195,215), 1);
-    drawText(30, 165, "ELECTRICITE", RGB(180,195,215), 1);
-    drawText(300, 165, "MEDBAY", RGB(180,195,215), 1);
-
-    rect(65, 65, 12, 12, RGB(255,220,50));
-    rect(360, 65, 12, 12, RGB(255,220,50));
-    rect(65, 195, 12, 12, RGB(255,220,50));
-    rect(360, 195, 12, 12, RGB(255,220,50));
+    rect(45, 47, 8, 8, RGB(255,220,50));
+    rect(183, 34, 8, 8, RGB(255,220,50));
+    rect(300, 45, 8, 8, RGB(255,220,50));
+    rect(296, 205, 8, 8, RGB(255,220,50));
+    rect(176, 202, 8, 8, RGB(255,220,50));
 
     for (i = 0; i < 5; i++) {
         if (npc[i].alive)
@@ -438,8 +485,10 @@ static void drawMap(void)
     rect(8, 22, 105.0f * tasksDone / tasksTotal, 5,
          RGB(50,230,100));
 
-    drawText(8, 254, "X TACHE  CARRE ACTION  START REUNION",
-             RGB(255,255,255), 1);
+    if (role == ROLE_IMPOSTOR)
+        drawText(8, 254, "X TACHE  CARRE TUER  START URGENCE", RGB(255,255,255), 1);
+    else
+        drawText(8, 254, "X TACHE  CARRE REPORTER  START URGENCE", RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
@@ -531,9 +580,9 @@ static void drawMeeting(void)
     rect(95, 35, 290, 170, RGB(65,35,40));
     rect(110, 48, 260, 145, RGB(85,48,52));
 
-    drawCentered(15, "REUNION D URGENCE",
+    drawCentered(15, meetingReported ? "CORPS SIGNALE" : "REUNION D URGENCE",
                  RGB(255,255,255), 2);
-    drawCentered(65, "QUI EST SUSPECT ?",
+    drawCentered(65, witnessedKill ? "MEURTRE OBSERVE !" : "QUI EST SUSPECT ?",
                  RGB(255,220,220), 1);
     drawCentered(100, "1 ROUGE", RGB(255,70,70), 1);
     drawCentered(120, "2 BLEU", RGB(90,140,255), 1);
@@ -646,6 +695,8 @@ static void handleInput(unsigned int buttons,
     } else if (scene == SCENE_GAME) {
         float speed = speeds[speedIndex];
 
+        playerMoving = !!(buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
+                                     PSP_CTRL_UP | PSP_CTRL_DOWN));
         if (buttons & PSP_CTRL_LEFT)
             playerX -= speed;
         if (buttons & PSP_CTRL_RIGHT)
@@ -670,20 +721,40 @@ static void handleInput(unsigned int buttons,
             }
         }
 
-        if (pressed & PSP_CTRL_START)
+        if (pressed & PSP_CTRL_START) {
+            meetingReported = 0;
+            witnessedKill = 0;
             scene = SCENE_MEETING;
+        }
 
         if (pressed & PSP_CTRL_SQUARE) {
             if (role == ROLE_IMPOSTOR) {
                 for (i = 0; i < 5; i++) {
                     if (npc[i].alive && nearNpc(i)) {
+                        int j;
+                        float kx = npc[i].x, ky = npc[i].y;
                         npc[i].alive = 0;
+                        for (j = 0; j < 5; j++) {
+                            float wx, wy;
+                            if (j == i || !npc[j].alive) continue;
+                            wx = npc[j].x - kx;
+                            wy = npc[j].y - ky;
+                            if (wx * wx + wy * wy < 2500.0f) {
+                                witnessedKill = 1;
+                                meetingReported = 1;
+                                scene = SCENE_MEETING;
+                                break;
+                            }
+                        }
                         break;
                     }
                 }
             } else {
                 for (i = 0; i < 5; i++) {
                     if (!npc[i].alive && nearNpc(i)) {
+                        npc[i].reported = 1;
+                        meetingReported = 1;
+                        witnessedKill = 0;
                         scene = SCENE_MEETING;
                         break;
                     }
@@ -724,16 +795,21 @@ static void handleInput(unsigned int buttons,
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
         if (pressed & PSP_CTRL_CROSS) {
-            if (role == ROLE_IMPOSTOR) {
+            if (role == ROLE_IMPOSTOR && witnessedKill) {
                 win = 0;
                 scene = SCENE_END;
             } else {
+                meetingReported = 0;
+                witnessedKill = 0;
                 scene = SCENE_GAME;
             }
         }
 
-        if (pressed & PSP_CTRL_CIRCLE)
+        if (pressed & PSP_CTRL_CIRCLE) {
+            meetingReported = 0;
+            witnessedKill = 0;
             scene = SCENE_GAME;
+        }
     } else if (scene == SCENE_END) {
         if (pressed & PSP_CTRL_CROSS)
             initGame();
@@ -788,6 +864,7 @@ int main(void)
         pressed = pad.Buttons & ~oldButtons;
         oldButtons = pad.Buttons;
 
+        animTick++;
         handleInput(pad.Buttons, pressed);
 
         if (scene == SCENE_GAME)
