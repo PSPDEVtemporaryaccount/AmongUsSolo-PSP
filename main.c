@@ -741,22 +741,16 @@ static void handleInput(unsigned int buttons,
             scene = SCENE_GAME;
     } else if (scene == SCENE_GAME) {
         float speed = speeds[speedIndex];
-
+        float nx = playerX, ny = playerY;
         playerMoving = !!(buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
                                      PSP_CTRL_UP | PSP_CTRL_DOWN));
-        if (buttons & PSP_CTRL_LEFT)
-            playerX -= speed;
-        if (buttons & PSP_CTRL_RIGHT)
-            playerX += speed;
-        if (buttons & PSP_CTRL_UP)
-            playerY -= speed;
-        if (buttons & PSP_CTRL_DOWN)
-            playerY += speed;
-
-        if (playerX < 15) playerX = 15;
-        if (playerX > 435) playerX = 435;
-        if (playerY < 25) playerY = 25;
-        if (playerY > 225) playerY = 225;
+        if (buttons & PSP_CTRL_LEFT) nx -= speed;
+        if (buttons & PSP_CTRL_RIGHT) nx += speed;
+        if (buttons & PSP_CTRL_UP) ny -= speed;
+        if (buttons & PSP_CTRL_DOWN) ny += speed;
+        /* Collisions par axe : on peut longer un mur sans le traverser. */
+        if (isWalkable(nx + 10, playerY + 16)) playerX = nx;
+        if (isWalkable(playerX + 10, ny + 16)) playerY = ny;
 
         if (pressed & PSP_CTRL_CROSS) {
             int t = nearTask();
@@ -771,6 +765,7 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_START) {
             meetingReported = 0;
             witnessedKill = 0;
+            voteCursor = 0;
             scene = SCENE_MEETING;
         }
 
@@ -827,10 +822,11 @@ static void handleInput(unsigned int buttons,
     } else if (scene == SCENE_TASK) {
         if (pressed & PSP_CTRL_CROSS) {
             taskProgress++;
-
             if (taskProgress >= 3) {
-                tasksDone++;
-
+                if (!taskCompleted[taskIndex]) {
+                    taskCompleted[taskIndex] = 1;
+                    tasksDone++;
+                }
                 if (tasksDone >= tasksTotal) {
                     win = (role == ROLE_CREWMATE);
                     scene = SCENE_END;
@@ -843,21 +839,47 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CIRCLE)
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
-        if (pressed & PSP_CTRL_CROSS) {
-            if (role == ROLE_IMPOSTOR && witnessedKill) {
-                win = 0;
-                scene = SCENE_END;
-            } else {
-                meetingReported = 0;
-                witnessedKill = 0;
-                scene = SCENE_GAME;
+        if (pressed & PSP_CTRL_UP) {
+            int tries;
+            for (tries = 0; tries < 5; tries++) {
+                voteCursor = (voteCursor + 4) % 5;
+                if (npc[voteCursor].alive) break;
             }
         }
-
+        if (pressed & PSP_CTRL_DOWN) {
+            int tries;
+            for (tries = 0; tries < 5; tries++) {
+                voteCursor = (voteCursor + 1) % 5;
+                if (npc[voteCursor].alive) break;
+            }
+        }
+        if (pressed & PSP_CTRL_CROSS && npc[voteCursor].alive) {
+            ejectedIndex = voteCursor;
+            npc[voteCursor].alive = 0;
+            scene = SCENE_EJECT;
+        }
         if (pressed & PSP_CTRL_CIRCLE) {
             meetingReported = 0;
             witnessedKill = 0;
             scene = SCENE_GAME;
+        }
+    } else if (scene == SCENE_EJECT) {
+        if (pressed & PSP_CTRL_CROSS) {
+            if (ejectedIndex >= 0 && npc[ejectedIndex].isImpostor) {
+                win = (role == ROLE_CREWMATE);
+                scene = SCENE_END;
+            } else {
+                int alive = 0;
+                for (i = 0; i < 5; i++) if (npc[i].alive) alive++;
+                if (role == ROLE_IMPOSTOR && alive == 0) {
+                    win = 1;
+                    scene = SCENE_END;
+                } else {
+                    meetingReported = 0;
+                    witnessedKill = 0;
+                    scene = SCENE_GAME;
+                }
+            }
         }
     } else if (scene == SCENE_END) {
         if (pressed & PSP_CTRL_CROSS)
@@ -880,7 +902,7 @@ int main(void)
     unsigned int pressed;
 
     sceCtrlSetSamplingCycle(0);
-    sceCtrlSetSamplingMode(PSP_CTRL_MODE_DIGITAL);
+    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
     sceGuInit();
     sceGuStart(GU_DIRECT, guList);
@@ -910,11 +932,18 @@ int main(void)
 
     while (1) {
         sceCtrlReadBufferPositive(&pad, 1);
-        pressed = pad.Buttons & ~oldButtons;
-        oldButtons = pad.Buttons;
-
-        animTick++;
-        handleInput(pad.Buttons, pressed);
+        {
+            unsigned int buttons = pad.Buttons;
+            /* Stick analogique + croix directionnelle en secours. */
+            if (pad.Lx < 105) buttons |= PSP_CTRL_LEFT;
+            if (pad.Lx > 150) buttons |= PSP_CTRL_RIGHT;
+            if (pad.Ly < 105) buttons |= PSP_CTRL_UP;
+            if (pad.Ly > 150) buttons |= PSP_CTRL_DOWN;
+            pressed = buttons & ~oldButtons;
+            oldButtons = buttons;
+            animTick++;
+            handleInput(buttons, pressed);
+        }
 
         if (scene == SCENE_GAME)
             updateNPCs();
@@ -944,6 +973,9 @@ int main(void)
                 break;
             case SCENE_MEETING:
                 drawMeeting();
+                break;
+            case SCENE_EJECT:
+                drawEject();
                 break;
             case SCENE_END:
                 drawEnd();
