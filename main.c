@@ -2,6 +2,7 @@
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
+#include <pspge.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -20,11 +21,11 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define OY 48
 #define NPC_COUNT 5
 
-#define COL(r,g,b) GU_COLOR(r,g,b,255)
+#define COL(r,g,b) GU_RGBA((r),(g),(b),255)
 
 typedef struct {
     unsigned int color;
-    float x, y;
+    float x, y, z;
 } Vertex;
 
 typedef enum { CREWMATE, IMPOSTOR, ENGINEER, SCIENTIST, SHIFTER } Role;
@@ -63,12 +64,12 @@ static int wall(int x, int y) {
 
 static void rect(float x, float y, float w, float h,
                  unsigned int color) {
-    rect_v[0] = (Vertex){color, x,     y};
-    rect_v[1] = (Vertex){color, x + w, y};
-    rect_v[2] = (Vertex){color, x,     y + h};
-    rect_v[3] = (Vertex){color, x + w, y};
-    rect_v[4] = (Vertex){color, x + w, y + h};
-    rect_v[5] = (Vertex){color, x,     y + h};
+    rect_v[0] = (Vertex){color, x,     y,     0.0f};
+    rect_v[1] = (Vertex){color, x + w, y,     0.0f};
+    rect_v[2] = (Vertex){color, x,     y + h, 0.0f};
+    rect_v[3] = (Vertex){color, x + w, y,     0.0f};
+    rect_v[4] = (Vertex){color, x + w, y + h, 0.0f};
+    rect_v[5] = (Vertex){color, x,     y + h, 0.0f};
 
     sceKernelDcacheWritebackRange(rect_v, sizeof(rect_v));
     sceGuDrawArray(GU_TRIANGLES,
@@ -79,14 +80,15 @@ static void rect(float x, float y, float w, float h,
 static void circle(float cx, float cy, float radius,
                    unsigned int color) {
     int i;
-    circle_v[0] = (Vertex){color, cx, cy};
+    circle_v[0] = (Vertex){color, cx, cy, 0.0f};
 
     for (i = 0; i <= 18; i++) {
         float a = (float)i * 6.2831853f / 18.0f;
         circle_v[i + 1] = (Vertex){
             color,
             cx + cosf(a) * radius,
-            cy + sinf(a) * radius
+            cy + sinf(a) * radius,
+            0.0f
         };
     }
 
@@ -192,13 +194,11 @@ static void draw_crew(int tx, int ty, unsigned int color) {
     float x = OX + tx * TW + TW / 2;
     float y = OY + ty * TH + TH / 2;
 
-    /* Little legs and rounded spacesuit */
     rect(x - 7, y + 2, 5, 7, color);
     rect(x + 2, y + 2, 5, 7, color);
     rect(x - 8, y - 5, 16, 12, color);
     circle(x, y - 5, 8, color);
 
-    /* Iconic blue visor */
     rect(x - 5, y - 8, 11, 6, COL(20,70,100));
     rect(x - 4, y - 7, 9, 4, COL(100,225,250));
     rect(x - 3, y - 7, 3, 1, COL(245,255,255));
@@ -208,8 +208,6 @@ static void draw_world(void) {
     int x, y, i;
 
     rect(0, 0, SW, SH, COL(12,20,35));
-
-    /* HUD and task progress */
     rect(0, 0, SW, 42, COL(22,32,52));
     rect(10, 9, 120, 8, COL(50,65,82));
     rect(10, 9, 120 * tasks / 3, 8, COL(65,235,125));
@@ -221,7 +219,6 @@ static void draw_world(void) {
              task_done[i] ? COL(210,255,220) : COL(35,50,70));
     }
 
-    /* Ship floor, walls and room details */
     for (y = 0; y < MH; y++) {
         for (x = 0; x < MW; x++) {
             float px = OX + x * TW;
@@ -245,18 +242,15 @@ static void draw_world(void) {
         }
     }
 
-    /* Visible task terminals */
     for (i = 0; i < 3; i++)
         draw_terminal(task_x[i], task_y[i], task_done[i]);
 
-    /* NPCs and player */
     for (i = 0; i < NPC_COUNT; i++) {
         if (npc[i].alive)
             draw_crew(npc[i].x, npc[i].y, npc[i].color);
     }
     draw_crew(player.x, player.y, player.color);
 
-    /* Bottom control strip */
     rect(0, 258, SW, 14, COL(22,32,52));
     circle(18, 265, 4, COL(210,225,245));
     rect(28, 262, 18, 6, COL(70,100,135));
@@ -269,14 +263,12 @@ static void draw_world(void) {
              victory ? COL(25,115,75) : COL(155,35,50));
 
         if (victory) {
-            /* Green victory symbol */
             rect(205, 126, 18, 7, COL(240,255,245));
             rect(217, 119, 8, 8, COL(240,255,245));
             rect(217, 132, 8, 8, COL(240,255,245));
             circle(240, 135, 23, COL(65,235,125));
             circle(240, 135, 14, COL(25,115,75));
         } else {
-            /* Red defeat symbol */
             rect(218, 115, 12, 40, COL(255,230,230));
             rect(204, 129, 40, 12, COL(255,230,230));
         }
