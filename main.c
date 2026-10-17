@@ -327,7 +327,7 @@ static void updateNPCs(void)
         /* Les témoins peuvent signaler un corps à proximité. */
         for (j = 0; j < 5; j++) {
             float dx, dy;
-            if (npc[j].alive || !npc[j].reported == 0 || i == j)
+            if (npc[j].alive || npc[j].reported != 0 || i == j)
                 continue;
             dx = npc[i].x - npc[j].x;
             dy = npc[i].y - npc[j].y;
@@ -734,6 +734,7 @@ static void handleInput(unsigned int buttons,
                         int j;
                         float kx = npc[i].x, ky = npc[i].y;
                         npc[i].alive = 0;
+                        npc[i].reported = 0;
                         for (j = 0; j < 5; j++) {
                             float wx, wy;
                             if (j == i || !npc[j].alive) continue;
@@ -742,6 +743,7 @@ static void handleInput(unsigned int buttons,
                             if (wx * wx + wy * wy < 2500.0f) {
                                 witnessedKill = 1;
                                 meetingReported = 1;
+                                npc[i].reported = 1;
                                 scene = SCENE_MEETING;
                                 break;
                             }
