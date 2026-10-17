@@ -587,20 +587,59 @@ static void drawTask(void)
 
 static void drawMeeting(void)
 {
-    rect(0, 0, SW, SH, RGB(25,12,20));
-    rect(95, 35, 290, 170, RGB(65,35,40));
-    rect(110, 48, 260, 145, RGB(85,48,52));
-
-    drawCentered(15, meetingReported ? "CORPS SIGNALE" : "REUNION D URGENCE",
+    int i;
+    char line[48];
+    rect(0, 0, SW, SH, RGB(12,18,30));
+    rect(24, 26, 432, 216, RGB(36,48,66));
+    rect(28, 30, 424, 208, RGB(22,31,45));
+    drawCentered(7, meetingReported ? "CORPS SIGNALE" : "REUNION D URGENCE",
                  RGB(255,255,255), 2);
-    drawCentered(65, witnessedKill ? "MEURTRE OBSERVE !" : "QUI EST SUSPECT ?",
-                 RGB(255,220,220), 1);
-    drawCentered(100, "1 ROUGE", RGB(255,70,70), 1);
-    drawCentered(120, "2 BLEU", RGB(90,140,255), 1);
-    drawCentered(140, "3 VERT", RGB(70,240,120), 1);
-    drawCentered(175, "X VOTER", RGB(255,255,255), 1);
-    drawCentered(220, "O REPRENDRE LA PARTIE",
-                 RGB(200,200,220), 1);
+    drawCentered(34, witnessedKill ? "UN TEMOIN A VU LE MEURTRE" :
+                 "DISCUSSION : QUI TE SEMBLE SUSPECT ?",
+                 RGB(255,215,150), 1);
+    for (i = 0; i < 5; i++) {
+        int y = 53 + i * 31;
+        if (i == voteCursor) rect(45, y - 3, 390, 27, RGB(70,95,125));
+        else rect(45, y - 3, 390, 27, RGB(31,42,58));
+        if (!npc[i].alive) {
+            sprintf(line, "%d  %s  MORT", i + 1, skinNames[npc[i].color]);
+            drawText(56, y + 4, line, RGB(125,130,145), 1);
+        } else {
+            sprintf(line, "%d  %s", i + 1, skinNames[npc[i].color]);
+            drawText(56, y + 4, line, skins[npc[i].color], 1);
+            if (witnessedKill && i == voteCursor)
+                drawText(270, y + 4, "SUSPECT", RGB(255,90,90), 1);
+            else if ((i + animTick / 120) % 3 == 0)
+                drawText(270, y + 4, "J AI RIEN VU", RGB(200,210,225), 1);
+            else if ((i + animTick / 120) % 3 == 1)
+                drawText(270, y + 4, "J ETAIS AILLEURS", RGB(200,210,225), 1);
+            else
+                drawText(270, y + 4, "PAS DE PREUVE", RGB(200,210,225), 1);
+        }
+    }
+    drawCentered(222, "HAUT BAS CHOISIR  X VOTER  O PASSER",
+                 RGB(255,255,255), 1);
+}
+
+static void drawEject(void)
+{
+    char line[48];
+    rect(0, 0, SW, SH, RGB(7,10,20));
+    drawCentered(22, "RESULTAT DU VOTE", RGB(255,255,255), 2);
+    if (ejectedIndex >= 0 && ejectedIndex < 5) {
+        sprintf(line, "%s A ETE EJECTE", skinNames[npc[ejectedIndex].color]);
+        drawCentered(82, line, RGB(255,220,160), 1);
+        drawCrewmate(225, 115, skins[npc[ejectedIndex].color]);
+        if (npc[ejectedIndex].isImpostor) {
+            drawCentered(170, "ETAIT IMPOSTEUR", RGB(255,70,70), 2);
+            drawCentered(202, "EQUIPIERS : VICTOIRE", RGB(70,255,130), 1);
+        } else {
+            drawCentered(170, "N ETAIT PAS IMPOSTEUR", RGB(220,230,245), 1);
+        }
+    } else {
+        drawCentered(95, "PERSONNE N A ETE EJECTE", RGB(220,230,245), 1);
+    }
+    drawCentered(244, "X CONTINUER", RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
