@@ -323,54 +323,58 @@ static void initGame(void)
 /* IA DES PNJ                                          */
 /* -------------------------------------------------- */
 
+static int isWalkable(float x, float y)
+{
+    /* Les sols sont praticables ; le reste de la carte forme des murs. */
+    if (x >= 15 && x <= 121 && y >= 18 && y <= 74) return 1;
+    if (x >= 136 && x <= 249 && y >= 15 && y <= 57) return 1;
+    if (x >= 267 && x <= 352 && y >= 15 && y <= 67) return 1;
+    if (x >= 368 && x <= 464 && y >= 18 && y <= 67) return 1;
+    if (x >= 15 && x <= 85 && y >= 127 && y <= 174) return 1;
+    if (x >= 15 && x <= 121 && y >= 186 && y <= 248) return 1;
+    if (x >= 140 && x <= 244 && y >= 172 && y <= 246) return 1;
+    if (x >= 267 && x <= 352 && y >= 174 && y <= 245) return 1;
+    if (x >= 368 && x <= 464 && y >= 127 && y <= 174) return 1;
+    if (x >= 368 && x <= 464 && y >= 186 && y <= 248) return 1;
+    if (x >= 92 && x <= 392 && y >= 111 && y <= 153) return 1;
+    if (x >= 185 && x <= 230 && y >= 48 && y <= 216) return 1;
+    if (x >= 35 && x <= 185 && y >= 78 && y <= 118) return 1;
+    if (x >= 292 && x <= 437 && y >= 72 && y <= 114) return 1;
+    if (x >= 92 && x <= 134 && y >= 148 && y <= 224) return 1;
+    if (x >= 340 && x <= 382 && y >= 148 && y <= 224) return 1;
+    return 0;
+}
+
 static void updateNPCs(void)
 {
     int i, j;
-
     for (i = 0; i < 5; i++) {
-        if (!npc[i].alive)
-            continue;
-
-        /* Les témoins peuvent signaler un corps à proximité. */
+        float nx, ny;
+        if (!npc[i].alive) continue;
         for (j = 0; j < 5; j++) {
             float dx, dy;
-            if (npc[j].alive || npc[j].reported != 0 || i == j)
-                continue;
+            if (npc[j].alive || npc[j].reported || i == j) continue;
             dx = npc[i].x - npc[j].x;
             dy = npc[i].y - npc[j].y;
             if (dx * dx + dy * dy < 900.0f) {
                 npc[j].reported = 1;
                 meetingReported = 1;
+                voteCursor = 0;
                 scene = SCENE_MEETING;
                 return;
             }
         }
-
-        npc[i].aiTimer--;
-        if (npc[i].aiTimer <= 0) {
+        if (--npc[i].aiTimer <= 0) {
             npc[i].dx = (float)((rand() % 7) - 3) * 0.18f;
             npc[i].dy = (float)((rand() % 7) - 3) * 0.18f;
             npc[i].aiTimer = 18 + rand() % 55;
         }
-
-        npc[i].x += npc[i].dx;
-        npc[i].y += npc[i].dy;
-
-        if (npc[i].x < 22.0f) {
-            npc[i].x = 22.0f;
-            npc[i].dx = fabsf(npc[i].dx);
-        } else if (npc[i].x > 430.0f) {
-            npc[i].x = 430.0f;
-            npc[i].dx = -fabsf(npc[i].dx);
-        }
-
-        if (npc[i].y < 25.0f) {
-            npc[i].y = 25.0f;
-            npc[i].dy = fabsf(npc[i].dy);
-        } else if (npc[i].y > 218.0f) {
-            npc[i].y = 218.0f;
-            npc[i].dy = -fabsf(npc[i].dy);
-        }
+        nx = npc[i].x + npc[i].dx;
+        ny = npc[i].y + npc[i].dy;
+        if (isWalkable(nx + 10, npc[i].y + 16)) npc[i].x = nx;
+        else npc[i].dx = -npc[i].dx;
+        if (isWalkable(npc[i].x + 10, ny + 16)) npc[i].y = ny;
+        else npc[i].dy = -npc[i].dy;
     }
 }
 
@@ -632,18 +636,15 @@ static int nearNpc(int index)
 
 static int nearTask(void)
 {
-    float tx[] = {65, 360, 65, 360};
-    float ty[] = {65, 65, 195, 195};
+    static const float tx[4] = {60, 185, 300, 300};
+    static const float ty[4] = {48, 38, 40, 205};
     int i;
-
     for (i = 0; i < 4; i++) {
-        float dx = playerX - tx[i];
-        float dy = playerY - ty[i];
-
-        if (dx * dx + dy * dy < 2300.0f)
+        float dx = playerX + 10 - tx[i];
+        float dy = playerY + 16 - ty[i];
+        if (!taskCompleted[i] && dx * dx + dy * dy < 1900.0f)
             return i;
     }
-
     return -1;
 }
 
