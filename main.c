@@ -44,6 +44,8 @@ typedef struct {
     int aiTimer;
     int reported;
     int isImpostor;
+    float targetX, targetY;
+    int roomTarget;
 } Crewmate;
 
 enum {
@@ -121,6 +123,13 @@ static const unsigned int skins[] = {
 };
 
 static Crewmate npc[5];
+
+/* Centres de navigation des salles de notre recreation originale.
+   Ils servent de destinations aux equipiers PNJ. */
+static const float roomTargets[10][2] = {
+    {60, 42}, {190, 34}, {309, 40}, {414, 42}, {48, 145},
+    {66, 216}, {192, 207}, {310, 208}, {414, 148}, {414, 216}
+};
 
 /* Police pixel 5x7 : espace, A-Z, 0-9 */
 
@@ -314,6 +323,9 @@ static void initGame(void)
             npc[i].dy = (float)((rand() % 5) - 2) * 0.22f;
             npc[i].aiTimer = 15 + rand() % 50;
             npc[i].isImpostor = (role == ROLE_CREWMATE && i == impostorNpc);
+            npc[i].roomTarget = (i * 3 + rand() % 10) % 10;
+            npc[i].targetX = roomTargets[npc[i].roomTarget][0];
+            npc[i].targetY = roomTargets[npc[i].roomTarget][1];
         }
     }
     scene = SCENE_ROLE;
@@ -360,34 +372,60 @@ static void resetVoteCursor(void)
 static void updateNPCs(void)
 {
     int i, j;
+
     for (i = 0; i < 5; i++) {
+        float dx, dy, dist, stepX, stepY;
         float nx, ny;
+
         if (!npc[i].alive) continue;
+
+        /* Un PNJ mort proche d'un equipier vivant est signale. */
         for (j = 0; j < 5; j++) {
-            float dx, dy;
             if (npc[j].alive || npc[j].reported || i == j) continue;
             dx = npc[i].x - npc[j].x;
             dy = npc[i].y - npc[j].y;
             if (dx * dx + dy * dy < 900.0f) {
                 npc[j].reported = 1;
                 meetingReported = 1;
-                voteCursor = 0;
+                witnessedKill = 0;
                 resetVoteCursor();
                 scene = SCENE_MEETING;
                 return;
             }
         }
-        if (--npc[i].aiTimer <= 0) {
-            npc[i].dx = (float)((rand() % 7) - 3) * 0.18f;
-            npc[i].dy = (float)((rand() % 7) - 3) * 0.18f;
-            npc[i].aiTimer = 18 + rand() % 55;
+
+        /* Navigation legere par destinations de salles : pas de recherche
+           couteuse, adaptee aux ressources de la PSP. */
+        dx = npc[i].targetX - npc[i].x;
+        dy = npc[i].targetY - npc[i].y;
+        dist = sqrtf(dx * dx + dy * dy);
+
+        if (dist < 7.0f || --npc[i].aiTimer <= 0) {
+            npc[i].roomTarget = rand() % 10;
+            npc[i].targetX = roomTargets[npc[i].roomTarget][0];
+            npc[i].targetY = roomTargets[npc[i].roomTarget][1];
+            npc[i].aiTimer = 180 + rand() % 180;
+            dx = npc[i].targetX - npc[i].x;
+            dy = npc[i].targetY - npc[i].y;
+            dist = sqrtf(dx * dx + dy * dy);
         }
-        nx = npc[i].x + npc[i].dx;
-        ny = npc[i].y + npc[i].dy;
-        if (isWalkable(nx + 10, npc[i].y + 16)) npc[i].x = nx;
-        else npc[i].dx = -npc[i].dx;
-        if (isWalkable(npc[i].x + 10, ny + 16)) npc[i].y = ny;
-        else npc[i].dy = -npc[i].dy;
+
+        if (dist > 0.1f) {
+            stepX = (dx / dist) * 0.42f;
+            stepY = (dy / dist) * 0.42f;
+            nx = npc[i].x + stepX;
+            ny = npc[i].y + stepY;
+
+            if (isWalkable(nx + 10, npc[i].y + 16))
+                npc[i].x = nx;
+            if (isWalkable(npc[i].x + 10, ny + 16))
+                npc[i].y = ny;
+
+            /* Si un mur bloque la destination, choisir une autre salle. */
+            if (!isWalkable(npc[i].x + 10 + stepX * 3,
+                            npc[i].y + 16 + stepY * 3))
+                npc[i].aiTimer = 0;
+        }
     }
 }
 
@@ -444,7 +482,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.4.0", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.0", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
