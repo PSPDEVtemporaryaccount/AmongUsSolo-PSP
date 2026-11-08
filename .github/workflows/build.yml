@@ -1,5 +1,4 @@
-
-name: Build Among Us Solo PSP
+name: Build Among Us Solo PSP (PBP + ISO + CSO)
 
 on:
   workflow_dispatch:
@@ -15,13 +14,37 @@ jobs:
       - name: Get source code
         uses: actions/checkout@v4
 
-      - name: Compile PSP game
+      - name: Compile PSP homebrew
         run: make
 
-      - name: Upload EBOOT.PBP
+      - name: Check generated PSP files
+        run: |
+          test -s EBOOT.PBP
+          test -s AmongUsSolo.prx
+          command -v mksfoex
+          command -v ciso
+
+      - name: Create UMD-style ISO image
+        run: |
+          mkdir -p ISO_ROOT/PSP_GAME/SYSDIR
+          mkdir -p ISO_ROOT/PSP_GAME/USRDIR
+          mksfoex "Among Us Solo PSP" ISO_ROOT/PSP_GAME/PARAM.SFO
+          cp AmongUsSolo.prx ISO_ROOT/PSP_GAME/SYSDIR/EBOOT.BIN
+          cp AmongUsSolo.prx ISO_ROOT/PSP_GAME/SYSDIR/BOOT.BIN
+          genisoimage -quiet -V AMONGUSPSP -iso-level 2 -o AmongUsSolo-0.5.0.iso ISO_ROOT
+          test -s AmongUsSolo-0.5.0.iso
+
+      - name: Compress ISO to CSO
+        run: |
+          ciso 9 AmongUsSolo-0.5.0.iso AmongUsSolo-0.5.0.cso
+          test -s AmongUsSolo-0.5.0.cso
+
+      - name: Upload PSP builds
         uses: actions/upload-artifact@v4
         with:
-          name: AmongUsSolo-EBOOT
-          path: EBOOT.PBP
+          name: AmongUsSolo-0.5.0-PBP-ISO-CSO
+          path: |
+            EBOOT.PBP
+            AmongUsSolo-0.5.0.iso
+            AmongUsSolo-0.5.0.cso
           if-no-files-found: error
-          
