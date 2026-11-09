@@ -41,20 +41,20 @@ jobs:
           mksfoex -d MEMSIZE=2 "Among Us Solo PSP" ISO_ROOT/PSP_GAME/PARAM.SFO
           cp AmongUsSolo.prx ISO_ROOT/PSP_GAME/SYSDIR/EBOOT.BIN
           cp AmongUsSolo.prx ISO_ROOT/PSP_GAME/SYSDIR/BOOT.BIN
-          genisoimage -quiet -V AMONGUSPSP -iso-level 2 -o AmongUsSolo-0.5.0.iso ISO_ROOT
-          test -s AmongUsSolo-0.5.0.iso
+          genisoimage -quiet -V AMONGUSPSP -iso-level 2 -o AmongUsSolo-0.5.1.iso ISO_ROOT
+          test -s AmongUsSolo-0.5.1.iso
 
       - name: Compress ISO to CSO
         run: |
-          ciso 9 AmongUsSolo-0.5.0.iso AmongUsSolo-0.5.0.cso
-          test -s AmongUsSolo-0.5.0.cso
+          ciso 9 AmongUsSolo-0.5.1.iso AmongUsSolo-0.5.1.cso
+          test -s AmongUsSolo-0.5.1.cso
 
       - name: Upload PSP builds
         uses: actions/upload-artifact@v4
         with:
-          name: AmongUsSolo-0.5.0-PBP-ISO-CSO
+          name: AmongUsSolo-0.5.1-PBP-ISO-CSO
           path: |
             EBOOT.PBP
-            AmongUsSolo-0.5.0.iso
-            AmongUsSolo-0.5.0.cso
+            AmongUsSolo-0.5.1.iso
+            AmongUsSolo-0.5.1.cso
           if-no-files-found: error
