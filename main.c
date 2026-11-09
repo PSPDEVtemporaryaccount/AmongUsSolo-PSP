@@ -56,7 +56,9 @@ enum {
     SCENE_TASK,
     SCENE_MEETING,
     SCENE_EJECT,
-    SCENE_END
+    SCENE_END,
+    SCENE_PAUSE,
+    SCENE_CREDITS
 };
 
 enum {
@@ -435,7 +437,7 @@ static void updateNPCs(void)
 
 static void drawMenu(void)
 {
-    const char *items[] = {"JOUER", "PARAMETRES", "QUITTER"};
+    const char *items[] = {"JOUER", "PARAMETRES", "CREDITS", "QUITTER"};
     int i;
 
     rect(0, 0, SW, SH, RGB(12,17,34));
@@ -455,6 +457,39 @@ static void drawMenu(void)
 
     drawCentered(226, "X VALIDER", RGB(255,255,255), 1);
     drawCentered(242, "FLECHES NAVIGUER", RGB(170,190,220), 1);
+}
+
+
+/* -------------------------------------------------- */
+/* PAUSE — START sur PSP, touche P dans le CSO observe */
+/* -------------------------------------------------- */
+
+static void drawPause(void)
+{
+    rect(0, 0, SW, SH, RGB(5,8,18));
+    rect(65, 35, 350, 202, RGB(35,48,68));
+    rect(70, 40, 340, 192, RGB(18,27,42));
+    drawCentered(58, "PAUSE", RGB(255,255,255), 3);
+    drawCentered(112, "START REPRENDRE", RGB(60,220,255), 1);
+    drawCentered(142, "X REPRENDRE", RGB(230,235,245), 1);
+    drawCentered(166, "O RETOUR MENU", RGB(230,235,245), 1);
+    drawCentered(205, "SELECT REUNION EN JEU", RGB(180,195,220), 1);
+}
+
+/* -------------------------------------------------- */
+/* CREDITS                                             */
+/* -------------------------------------------------- */
+
+static void drawCredits(void)
+{
+    rect(0, 0, SW, SH, RGB(8,12,24));
+    drawCentered(28, "CREDITS", RGB(255,255,255), 2);
+    drawCentered(78, "AMONG US SOLO PSP", RGB(60,220,255), 2);
+    drawCentered(116, "HOMEBREW ORIGINAL POUR PSP", RGB(220,230,245), 1);
+    drawCentered(142, "JEU SOLO ET PNJ SIMULES", RGB(220,230,245), 1);
+    drawCentered(168, "REFERENCE TECHNIQUE CSO FOURNI", RGB(190,200,220), 1);
+    drawCentered(194, "RESSOURCES VISUELLES REFAITES", RGB(190,200,220), 1);
+    drawCentered(238, "X OU O RETOUR", RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
@@ -589,9 +624,9 @@ static void drawMap(void)
          RGB(50,230,100));
 
     if (role == ROLE_IMPOSTOR)
-        drawText(8, 254, "X TACHE  CARRE TUER  START URGENCE", RGB(255,255,255), 1);
+        drawText(8, 254, "X TACHE CARRE TUER START PAUSE SELECT URGENCE", RGB(255,255,255), 1);
     else
-        drawText(8, 254, "X TACHE  CARRE REPORTER  START URGENCE", RGB(255,255,255), 1);
+        drawText(8, 254, "X TACHE CARRE REPORTER START PAUSE SELECT URGENCE", RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
@@ -792,12 +827,12 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_UP) {
             selectedMenu--;
             if (selectedMenu < 0)
-                selectedMenu = 2;
+                selectedMenu = 3;
         }
 
         if (pressed & PSP_CTRL_DOWN) {
             selectedMenu++;
-            if (selectedMenu > 2)
+            if (selectedMenu > 3)
                 selectedMenu = 0;
         }
 
@@ -806,8 +841,22 @@ static void handleInput(unsigned int buttons,
                 initGame();
             else if (selectedMenu == 1)
                 scene = SCENE_SETTINGS;
+            else if (selectedMenu == 2)
+                scene = SCENE_CREDITS;
             else
                 sceKernelExitGame();
+        }
+    } else if (scene == SCENE_CREDITS) {
+        if (pressed & (PSP_CTRL_CROSS | PSP_CTRL_CIRCLE)) {
+            scene = SCENE_MENU;
+            selectedMenu = 0;
+        }
+    } else if (scene == SCENE_PAUSE) {
+        if (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS))
+            scene = SCENE_GAME;
+        if (pressed & PSP_CTRL_CIRCLE) {
+            scene = SCENE_MENU;
+            selectedMenu = 0;
         }
     } else if (scene == SCENE_SETTINGS) {
         if (pressed & PSP_CTRL_LEFT) {
@@ -855,11 +904,15 @@ static void handleInput(unsigned int buttons,
         }
 
         if (pressed & PSP_CTRL_START) {
+            scene = SCENE_PAUSE;
+        }
+
+        if (pressed & PSP_CTRL_SELECT) {
             meetingReported = 0;
             witnessedKill = 0;
             voteCursor = 0;
             resetVoteCursor();
-                scene = SCENE_MEETING;
+            scene = SCENE_MEETING;
         }
 
         if (pressed & PSP_CTRL_SQUARE) {
@@ -1075,6 +1128,12 @@ int main(void)
                 break;
             case SCENE_END:
                 drawEnd();
+                break;
+            case SCENE_PAUSE:
+                drawPause();
+                break;
+            case SCENE_CREDITS:
+                drawCredits();
                 break;
         }
 
