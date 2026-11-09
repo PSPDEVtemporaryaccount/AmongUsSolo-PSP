@@ -4,13 +4,16 @@ Homebrew PSP solo, developpe en C avec le PSPSDK.
 
 ## Version en developpement
 
-**0.5.0** — premiere adaptation de l'analyse technique de la demo CSO :
+**0.5.1** — adaptation de plusieurs comportements visibles et chaînes de scripts de la demo CSO analysee :
+- menu principal a quatre choix avec ecran Credits ;
+- ecran Pause, avec START pour suspendre/reprendre (le CSO inspecte associait la pause a P clavier) ;
+- SELECT lance la reunion d'urgence en jeu ;
 - navigation des PNJ entre des destinations associees aux salles ;
 - notes d'analyse du conteneur GameMaker dans `Assets/Reference/CSO_ANALYSIS.md` ;
 - dossier `Assets/Previews/` pour tes propres images de reference.
 
-Le CSO tiers n'est pas redistribue dans ce depot. Ses ressources et scripts compiles ne sont pas copies dans le jeu.
+La version ne copie pas les ressources proprietaires du CSO. Les visuels du homebrew sont dessines par notre code, et l'audio original n'est pas importe.
 
 ## Compilation
 
-Le workflow GitHub Actions compile `EBOOT.PBP` avec l'image `pspdev/pspdev`. Les artefacts sont disponibles dans l'onglet Actions.
+Le workflow GitHub Actions compile `EBOOT.PBP` et tente de produire aussi une image ISO/CSO. Les artefacts sont disponibles dans l'onglet Actions. La validite de demarrage d'une image ISO/CSO doit etre confirmee en test PPSSPP.
