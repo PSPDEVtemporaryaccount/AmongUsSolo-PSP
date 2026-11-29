@@ -21,7 +21,7 @@ jobs:
       - name: Upload EBOOT.PBP
         uses: actions/upload-artifact@v4
         with:
-          name: AmongUsSolo-EBOOT
+          name: AmongUsSolo-0.5.2-EBOOT
           path: EBOOT.PBP
           if-no-files-found: error
           
