@@ -12,6 +12,8 @@
  */
 
 #include <pspkernel.h>
+#include <pspiofilemgr.h>
+#include "ai.h"
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -45,6 +47,7 @@ typedef struct {
 enum {
     SCENE_MENU,
     SCENE_SETTINGS,
+    SCENE_CREATE,
     SCENE_ROLE,
     SCENE_GAME,
     SCENE_TASK,
@@ -108,7 +111,13 @@ static const unsigned int skins[] = {
     RGB(100,70,45)
 };
 
-static Crewmate npc[5];
+static AiGame aiGame;
+static AiLearning aiLearning;
+static int selectedBotCount = 14;
+static int botCount = 14;
+static int aiFrame = 0;
+static int playerRoom = 0;
+static int selectedVote = 0;
 
 /* Police pixel 5x7 : espace, A-Z, 0-9 */
 
@@ -251,25 +260,52 @@ static void drawDead(float x, float y)
 /* INITIALISATION                                      */
 /* -------------------------------------------------- */
 
+static void loadAiLearning(void)
+{
+    SceUID fd;
+    sceIoMkdir("ms0:/PSP/SAVEDATA",0777);
+    sceIoMkdir("ms0:/PSP/SAVEDATA/AMONGUSAI",0777);
+    fd=sceIoOpen("ms0:/PSP/SAVEDATA/AMONGUSAI/learning.dat",PSP_O_RDONLY,0777);
+    if(fd>=0){int n=sceIoRead(fd,&aiLearning,sizeof(aiLearning));sceIoClose(fd);if(n!=(int)sizeof(aiLearning)||aiLearning.magic!=AI_LEARNING_MAGIC||aiLearning.version!=AI_LEARNING_VERSION)ai_learning_init(&aiLearning);}
+    else ai_learning_init(&aiLearning);
+}
+static void saveAiLearning(void)
+{
+    SceUID fd;
+    if(!aiGame.learning_dirty)return;
+    sceIoMkdir("ms0:/PSP/SAVEDATA",0777);
+    sceIoMkdir("ms0:/PSP/SAVEDATA/AMONGUSAI",0777);
+    fd=sceIoOpen("ms0:/PSP/SAVEDATA/AMONGUSAI/learning.dat",PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
+    if(fd>=0){sceIoWrite(fd,&aiGame.learning,sizeof(aiGame.learning));sceIoClose(fd);aiGame.learning_dirty=0;}
+}
+static int roomForPlayer(void)
+{
+    if(playerX<195.0f&&playerY<125.0f)return 0;
+    if(playerX>=285.0f&&playerY<125.0f)return 7;
+    if(playerX<195.0f&&playerY>=125.0f)return 8;
+    if(playerX>=285.0f&&playerY>=125.0f)return 11;
+    return 6;
+}
+static void roomPosition(int room,float *x,float *y)
+{
+    static const float px[AI_ROOM_COUNT]={65,135,220,360,360,290,220,360,65,135,220,360};
+    static const float py[AI_ROOM_COUNT]={60,60,80,60,130,130,185,65,195,205,60,195};
+    if(room<0||room>=AI_ROOM_COUNT)room=0;
+    *x=px[room];*y=py[room];
+}
+static void botPosition(int index,float *x,float *y)
+{
+    roomPosition(aiGame.bots[index].room,x,y);
+    *x+=(float)((index%3)-1)*12.0f;
+    *y+=(float)(((index/3)%3)-1)*8.0f;
+}
 static void initGame(void)
 {
-    int i;
-
-    playerX = 225.0f;
-    playerY = 125.0f;
-    tasksDone = 0;
-    taskProgress = 0;
-    win = 0;
-    role = rand() % 2;
-
-    for (i = 0; i < 5; i++) {
-        npc[i].x = (float)(45 + rand() % 370);
-        npc[i].y = (float)(40 + rand() % 180);
-        npc[i].alive = 1;
-        npc[i].color = rand() % 10;
-    }
-
-    scene = SCENE_ROLE;
+    playerX=225.0f;playerY=125.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
+    botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
+    role=(aiGame.human_role==AI_IMPOSTOR)?ROLE_IMPOSTOR:ROLE_CREWMATE;
+    playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
+    scene=SCENE_ROLE;
 }
 
 /* -------------------------------------------------- */
@@ -300,6 +336,21 @@ static void drawMenu(void)
     drawCentered(242, "FLECHES NAVIGUER", RGB(170,190,220), 1);
 }
 
+static void drawCreateGame(void)
+{
+    char countText[32];
+    rect(0,0,SW,SH,RGB(12,17,34));
+    drawCentered(28,"CREER UNE PARTIE",RGB(255,255,255),2);
+    drawCentered(80,"NOMBRE DE BOTS",RGB(190,205,225),1);
+    sprintf(countText,"%02d",selectedBotCount);
+    drawCentered(112,countText,RGB(50,220,255),4);
+    drawCentered(166,"JOUEURS TOTAL",RGB(190,205,225),1);
+    sprintf(countText,"%02d",selectedBotCount+1);
+    drawCentered(188,countText,RGB(255,255,255),2);
+    drawCentered(235,"GAUCHE DROITE REGLER",RGB(190,205,225),1);
+    drawCentered(252,"X LANCER  O RETOUR",RGB(255,255,255),1);
+}
+
 /* -------------------------------------------------- */
 /* PARAMETRES                                          */
 /* -------------------------------------------------- */
@@ -325,7 +376,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.4.0", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.2", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
@@ -360,11 +411,11 @@ static void drawMap(void)
     rect(65, 195, 12, 12, RGB(255,220,50));
     rect(360, 195, 12, 12, RGB(255,220,50));
 
-    for (i = 0; i < 5; i++) {
-        if (npc[i].alive)
-            drawCrewmate(npc[i].x, npc[i].y, skins[npc[i].color]);
-        else
-            drawDead(npc[i].x, npc[i].y);
+    for (i = 0; i < botCount; i++) {
+        float bx,by;
+        botPosition(i,&bx,&by);
+        if(aiGame.bots[i].alive)drawCrewmate(bx,by,skins[(i+2)%10]);
+        else drawDead(bx,by);
     }
 
     drawCrewmate(playerX, playerY, skins[skin]);
@@ -466,20 +517,24 @@ static void drawTask(void)
 
 static void drawMeeting(void)
 {
-    rect(0, 0, SW, SH, RGB(25,12,20));
-    rect(95, 35, 290, 170, RGB(65,35,40));
-    rect(110, 48, 260, 145, RGB(85,48,52));
-
-    drawCentered(15, "REUNION D URGENCE",
-                 RGB(255,255,255), 2);
-    drawCentered(65, "QUI EST SUSPECT ?",
-                 RGB(255,220,220), 1);
-    drawCentered(100, "1 ROUGE", RGB(255,70,70), 1);
-    drawCentered(120, "2 BLEU", RGB(90,140,255), 1);
-    drawCentered(140, "3 VERT", RGB(70,240,120), 1);
-    drawCentered(175, "X VOTER", RGB(255,255,255), 1);
-    drawCentered(220, "O REPRENDRE LA PARTIE",
-                 RGB(200,200,220), 1);
+    int i,start;
+    char line[76],target[24];
+    rect(0,0,SW,SH,RGB(25,12,20));rect(18,34,444,208,RGB(65,35,40));
+    drawCentered(10,"REUNION D URGENCE",RGB(255,255,255),2);
+    drawText(28,42,aiGame.phase==AI_VOTING?"VOTE EN COURS":"DISCUSSION",RGB(255,220,220),1);
+    start=aiGame.chat_count-6;if(start<0)start=0;
+    for(i=start;i<aiGame.chat_count;i++){
+        const char *speaker=aiGame.chat[i].speaker<0?"SYSTEME":
+            (aiGame.chat[i].speaker==botCount?"JOUEUR":aiGame.bots[aiGame.chat[i].speaker].name);
+        snprintf(line,sizeof(line),"%.10s: %.58s",speaker,aiGame.chat[i].text);
+        drawText(28,62+(i-start)*24,line,aiGame.chat[i].kind?RGB(255,220,120):RGB(245,245,245),1);
+    }
+    if(aiGame.phase==AI_VOTING){
+        if(selectedVote<botCount)snprintf(target,sizeof(target),"%.18s",aiGame.bots[selectedVote].name);
+        else snprintf(target,sizeof(target),"JOUEUR");
+        drawText(28,218,"CIBLE:",RGB(255,255,255),1);drawText(78,218,target,RGB(70,220,255),1);
+        drawText(28,236,"HAUT BAS CHOISIR  X VOTER",RGB(255,255,255),1);
+    }else drawCentered(236,"LES BOTS DISCUTENT...",RGB(220,220,230),1);
 }
 
 /* -------------------------------------------------- */
@@ -507,10 +562,10 @@ static void drawEnd(void)
 
 static int nearNpc(int index)
 {
-    float dx = playerX - npc[index].x;
-    float dy = playerY - npc[index].y;
-
-    return dx * dx + dy * dy < 1600.0f;
+    float x,y,dx,dy;
+    if(index<0||index>=botCount)return 0;
+    botPosition(index,&x,&y);dx=playerX-x;dy=playerY-y;
+    return dx*dx+dy*dy<1600.0f;
 }
 
 static int nearTask(void)
@@ -554,12 +609,17 @@ static void handleInput(unsigned int buttons,
 
         if (pressed & PSP_CTRL_CROSS) {
             if (selectedMenu == 0)
-                initGame();
+                scene = SCENE_CREATE;
             else if (selectedMenu == 1)
                 scene = SCENE_SETTINGS;
             else
                 sceKernelExitGame();
         }
+    } else if (scene == SCENE_CREATE) {
+        if(pressed&PSP_CTRL_LEFT){if(selectedBotCount>3)--selectedBotCount;}
+        if(pressed&PSP_CTRL_RIGHT){if(selectedBotCount<14)++selectedBotCount;}
+        if(pressed&PSP_CTRL_CROSS)initGame();
+        if(pressed&PSP_CTRL_CIRCLE)scene=SCENE_MENU;
     } else if (scene == SCENE_SETTINGS) {
         if (pressed & PSP_CTRL_LEFT) {
             skin = (skin + 9) % 10;
@@ -609,38 +669,14 @@ static void handleInput(unsigned int buttons,
             }
         }
 
-        if (pressed & PSP_CTRL_START)
-            scene = SCENE_MEETING;
+        playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
+        if (pressed & PSP_CTRL_START){ai_force_meeting(&aiGame);scene=SCENE_MEETING;}
 
-        if (pressed & PSP_CTRL_SQUARE) {
-            if (role == ROLE_IMPOSTOR) {
-                for (i = 0; i < 5; i++) {
-                    if (npc[i].alive && nearNpc(i)) {
-                        npc[i].alive = 0;
-                        break;
-                    }
-                }
-            } else {
-                for (i = 0; i < 5; i++) {
-                    if (!npc[i].alive && nearNpc(i)) {
-                        scene = SCENE_MEETING;
-                        break;
-                    }
-                }
-            }
-        }
-
-        if (role == ROLE_IMPOSTOR) {
-            int alive = 0;
-
-            for (i = 0; i < 5; i++) {
-                if (npc[i].alive)
-                    alive++;
-            }
-
-            if (alive == 0) {
-                win = 1;
-                scene = SCENE_END;
+        if(pressed&PSP_CTRL_SQUARE){
+            for(i=0;i<botCount;i++)if(nearNpc(i)){
+                if(role==ROLE_IMPOSTOR&&aiGame.bots[i].alive)ai_human_kill_bot(&aiGame,i);
+                else if(role==ROLE_CREWMATE&&!aiGame.bots[i].alive){ai_report_body(&aiGame,i);scene=SCENE_MEETING;}
+                break;
             }
         }
     } else if (scene == SCENE_TASK) {
@@ -662,17 +698,12 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CIRCLE)
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
-        if (pressed & PSP_CTRL_CROSS) {
-            if (role == ROLE_IMPOSTOR) {
-                win = 0;
-                scene = SCENE_END;
-            } else {
-                scene = SCENE_GAME;
-            }
+        if(aiGame.phase==AI_VOTING){
+            if(pressed&PSP_CTRL_UP){selectedVote=(selectedVote+botCount)%(botCount+1);}
+            if(pressed&PSP_CTRL_DOWN){selectedVote=(selectedVote+1)%(botCount+1);}
+            if(pressed&PSP_CTRL_CROSS)ai_player_vote(&aiGame,selectedVote);
         }
-
-        if (pressed & PSP_CTRL_CIRCLE)
-            scene = SCENE_GAME;
+        if(pressed&PSP_CTRL_CIRCLE&&aiGame.phase==AI_PLAYING)scene=SCENE_GAME;
     } else if (scene == SCENE_END) {
         if (pressed & PSP_CTRL_CROSS)
             initGame();
@@ -728,6 +759,15 @@ int main(void)
         oldButtons = pad.Buttons;
 
         handleInput(pad.Buttons, pressed);
+        if(scene==SCENE_GAME||scene==SCENE_MEETING){
+            playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,aiGame.human_alive);
+            if(++aiFrame>=8){aiFrame=0;ai_step(&aiGame);saveAiLearning();}
+            if(!aiGame.human_alive){win=0;scene=SCENE_END;}
+            else if(aiGame.phase==AI_CREW_WIN){win=(role==ROLE_CREWMATE);scene=SCENE_END;}
+            else if(aiGame.phase==AI_IMPOSTOR_WIN){win=(role==ROLE_IMPOSTOR);scene=SCENE_END;}
+            else if(aiGame.phase==AI_DISCUSSION||aiGame.phase==AI_VOTING)scene=SCENE_MEETING;
+            else if(scene==SCENE_MEETING&&aiGame.phase==AI_PLAYING)scene=SCENE_GAME;
+        }
 
         sceGuStart(GU_DIRECT, guList);
         sceGuClearColor(RGB(0,0,0));
@@ -742,6 +782,9 @@ int main(void)
                 break;
             case SCENE_SETTINGS:
                 drawSettings();
+                break;
+            case SCENE_CREATE:
+                drawCreateGame();
                 break;
             case SCENE_ROLE:
                 drawRole();
