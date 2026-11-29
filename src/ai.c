@@ -266,8 +266,10 @@ static void begin_meeting(AiGame *g, int reporter, int body) {
 
 static void impostor_action(AiGame *g) {
     int i, target=-1;
-    AiBot *im=&g->bots[g->impostor_index];
-    if(!im->alive || g->impostor_cooldown>0) return;
+    AiBot *im;
+    if(g->impostor_index>=g->bot_count || g->impostor_cooldown>0) return;
+    im=&g->bots[g->impostor_index];
+    if(!im->alive) return;
     for(i=0;i<g->bot_count;i++) {
         int witnesses=0,j;
         if(i==g->impostor_index || !g->bots[i].alive || g->bots[i].role!=AI_CREWMATE ||
