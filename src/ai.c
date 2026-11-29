@@ -337,7 +337,7 @@ static int find_body_room_suspect(const AiGame *g, const AiBot *speaker) {
 /* Compose a line from the bot's personality, its own sightings and what was
    actually said in this meeting. No bot receives the secret impostor index. */
 static void discussion_line(AiGame *g, int turn) {
-    int order[g->bot_count], count=0, i, speaker, target=-1;
+    int order[AI_BOT_COUNT], count=0, i, speaker, target=-1;
     int age=0, strength=0;
     char line[112];
     AiBot *b;
