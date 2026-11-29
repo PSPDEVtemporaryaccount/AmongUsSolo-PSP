@@ -265,13 +265,13 @@ static void begin_meeting(AiGame *g, int reporter, int body) {
 }
 
 static void impostor_action(AiGame *g) {
-    int i, target=-1;
+    int i, j, target=-1;
     AiBot *im;
     if(g->impostor_index>=g->bot_count || g->impostor_cooldown>0) return;
     im=&g->bots[g->impostor_index];
     if(!im->alive) return;
     for(i=0;i<g->bot_count;i++) {
-        int witnesses=0,j;
+        int witnesses=0;
         if(i==g->impostor_index || !g->bots[i].alive || g->bots[i].role!=AI_CREWMATE ||
            g->bots[i].room!=im->room) continue;
         for(j=0;j<g->bot_count;j++)
