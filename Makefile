@@ -1,8 +1,8 @@
 
 TARGET = AmongUsSolo
-OBJS = main.o
+OBJS = main.o src/ai.o
 
-INCDIR =
+INCDIR = ./src
 CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
