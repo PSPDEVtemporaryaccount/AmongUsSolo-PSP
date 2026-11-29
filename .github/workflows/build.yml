@@ -4,7 +4,7 @@ name: Build Among Us Solo PSP
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/integrated-14-bot-ai]
 
 jobs:
   build:
