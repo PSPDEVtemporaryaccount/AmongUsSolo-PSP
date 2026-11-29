@@ -311,8 +311,8 @@ static void try_emergency_meeting(AiGame *g) {
     if(g->emergency_meeting_used || g->tick<120 || g->phase!=AI_PLAYING) return;
     for(i=0;i<g->bot_count;i++) {
         if(i==g->impostor_index || !g->bots[i].alive) continue;
-        for(j=0;j<g->bot_count;j++) {
-            if(i!=j && g->bots[j].alive && g->bots[i].suspicion[j]>=55) {
+        for(j=0;j<=g->bot_count;j++) {
+            if(i!=j && entity_alive(g,j) && g->bots[i].suspicion[j]>=55) {
                 g->emergency_meeting_used=1;
                 begin_meeting(g,i,-1);
                 return;
@@ -324,9 +324,9 @@ static void try_emergency_meeting(AiGame *g) {
 static int find_body_room_suspect(const AiGame *g, const AiBot *speaker) {
     int j, best=-1, best_age=9999;
     if(g->body_room<0) return -1;
-    for(j=0;j<g->bot_count;j++) {
+    for(j=0;j<=g->bot_count;j++) {
         int age;
-        if(j==g->reporter || !speaker->alive || !g->bots[j].alive ||
+        if(j==g->reporter || !speaker->alive || !entity_alive(g,j) ||
            speaker->last_seen_tick[j]<0 || speaker->last_seen_room[j]!=g->body_room) continue;
         age=g->tick-speaker->last_seen_tick[j];
         if(age>=0 && age<best_age && age<=48) { best=j; best_age=age; }
@@ -376,9 +376,9 @@ static void discussion_line(AiGame *g, int turn) {
     } else {
         /* Find the freshest person this bot remembers seeing. */
         int freshest=-1, freshest_age=9999;
-        for(i=0;i<g->bot_count;i++) {
+        for(i=0;i<=g->bot_count;i++) {
             int seen_age;
-            if(i==speaker || !g->bots[i].alive || b->last_seen_tick[i]<0) continue;
+            if(i==speaker || !entity_alive(g,i) || b->last_seen_tick[i]<0) continue;
             seen_age=g->tick-b->last_seen_tick[i];
             if(seen_age>=0 && seen_age<freshest_age) { freshest=i; freshest_age=seen_age; }
         }
