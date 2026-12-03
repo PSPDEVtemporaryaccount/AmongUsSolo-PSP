@@ -4,7 +4,7 @@ name: Build Among Us Solo PSP
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/integrated-14-bot-ai]
+    branches: [main, feature/integrated-14-bot-ai, port/tilefinch-updater-reference]
 
 jobs:
   build:
