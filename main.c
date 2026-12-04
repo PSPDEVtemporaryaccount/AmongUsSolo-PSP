@@ -117,6 +117,8 @@ static int selectedBotCount = 14;
 static int botCount = 14;
 static int aiFrame = 0;
 static int playerRoom = 0;
+static int animationFrame = 0;
+static int playerMoving = 0;
 static int selectedVote = 0;
 
 /* Police pixel 5x7 : espace, A-Z, 0-9 */
@@ -243,6 +245,30 @@ static void drawCrewmate(float x, float y, unsigned int color)
     rect(x + 4, y + 2, 15, 10, color);
     rect(x + 2, y + 28, 8, 7, color);
     rect(x + 14, y + 28, 8, 7, color);
+    rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
+    rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
+    rect(x - 5, y + 13, 6, 15, color);
+}
+
+/*
+ * Marche façon Among Us : alternance des jambes et léger rebond du corps.
+ * La phase est décalée pour que les bots ne marchent pas tous à l'unisson.
+ * Les previews de menu continuent d'utiliser drawCrewmate() en position idle.
+ */
+static void drawCrewmateAnimated(float x, float y, unsigned int color,
+                                 int phase, int moving)
+{
+    int stride = moving ? ((phase & 7) < 4 ? 2 : -2) : 0;
+    int bob = moving ? ((phase & 3) == 0 ? 1 : 0) : 0;
+
+    y -= (float)bob;
+    rect(x, y + 8, 23, 25, color);
+    rect(x + 4, y + 2, 15, 10, color);
+
+    /* Deux pieds alternent vers l'avant pendant la marche. */
+    rect(x + 2 + (float)stride, y + 28, 8, 7, color);
+    rect(x + 14 - (float)stride, y + 28, 8, 7, color);
+
     rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
     rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
     rect(x - 5, y + 13, 6, 15, color);
@@ -465,7 +491,8 @@ static void drawMap(void)
         if(aiGame.bots[i].alive) drawCrewmate(bx,by,skins[(i+2)%10]);
         else drawDead(bx,by);
     }
-    drawCrewmate(playerX,playerY,skins[skin]);
+    drawCrewmateAnimated(playerX, playerY, skins[skin],
+                         animationFrame, playerMoving);
 
     rect(0,0,SW,18,RGB(5,8,18));
     sprintf(buf,"TACHES %d/%d",tasksDone,tasksTotal);
@@ -687,6 +714,8 @@ static void handleInput(unsigned int buttons,
             scene = SCENE_GAME;
     } else if (scene == SCENE_GAME) {
         float speed = speeds[speedIndex];
+        playerMoving = (buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
+                                   PSP_CTRL_UP | PSP_CTRL_DOWN)) != 0;
 
         if (buttons & PSP_CTRL_LEFT)
             playerX -= speed;
@@ -797,6 +826,7 @@ int main(void)
     oldButtons = pad.Buttons;
 
     while (1) {
+        ++animationFrame;
         sceCtrlReadBufferPositive(&pad, 1);
         pressed = pad.Buttons & ~oldButtons;
         oldButtons = pad.Buttons;
