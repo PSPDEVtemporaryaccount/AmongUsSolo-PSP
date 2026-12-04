@@ -85,6 +85,7 @@ static float playerY = 68.0f;
 
 static int win = 0;
 static unsigned int oldButtons = 0;
+static unsigned int oldAnalogButtons = 0;
 
 static const float speeds[] = {
     0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f
@@ -928,9 +929,12 @@ int main(void)
 {
     SceCtrlData pad;
     unsigned int pressed;
+    unsigned int analogButtons;
+    unsigned int analogPressed;
 
     sceCtrlSetSamplingCycle(0);
-    sceCtrlSetSamplingMode(PSP_CTRL_MODE_DIGITAL);
+    /* Active la lecture des axes analogiques du joystick PSP. */
+    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
     sceGuInit();
     loadMainMenuTexture();
@@ -962,10 +966,19 @@ int main(void)
     while (1) {
         ++animationFrame;
         sceCtrlReadBufferPositive(&pad, 1);
-        pressed = pad.Buttons & ~oldButtons;
+        /* Zone morte pour eviter les mouvements dus au bruit du joystick. */
+        analogButtons = 0;
+        if (pad.Lx < 88) analogButtons |= PSP_CTRL_LEFT;
+        if (pad.Lx > 168) analogButtons |= PSP_CTRL_RIGHT;
+        if (pad.Ly < 88) analogButtons |= PSP_CTRL_UP;
+        if (pad.Ly > 168) analogButtons |= PSP_CTRL_DOWN;
+        analogPressed = analogButtons & ~oldAnalogButtons;
+        oldAnalogButtons = analogButtons;
+
+        pressed = (pad.Buttons & ~oldButtons) | analogPressed;
         oldButtons = pad.Buttons;
 
-        handleInput(pad.Buttons, pressed);
+        handleInput(pad.Buttons | analogButtons, pressed);
         if(scene==SCENE_GAME||scene==SCENE_MEETING){
             playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,aiGame.human_alive);
             if(++aiFrame>=8){aiFrame=0;ai_step(&aiGame);saveAiLearning();}
