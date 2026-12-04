@@ -22,6 +22,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <png.h>
+#include <malloc.h>
 
 PSP_MODULE_INFO("AmongUsSolo", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
@@ -120,6 +122,10 @@ static int playerRoom = 0;
 static int animationFrame = 0;
 static int playerMoving = 0;
 static int selectedVote = 0;
+
+/* Menu principal original de PSPDEV (texture chargee depuis Assets/Pictures). */
+static unsigned int *mainMenuTexture = NULL;
+static int mainMenuTextureLoaded = 0;
 
 /* Police pixel 5x7 : espace, A-Z, 0-9 */
 
@@ -239,39 +245,80 @@ static void drawCentered(int y, const char *s,
     drawText((SW - width) / 2, y, s, color, scale);
 }
 
-static void drawCrewmate(float x, float y, unsigned int color)
+/* Ellipse tessellee : formes arrondies sans sprite ni image externe. */
+static void drawOval(float x, float y, float w, float h,
+                     unsigned int color)
 {
-    rect(x, y + 8, 23, 25, color);
-    rect(x + 4, y + 2, 15, 10, color);
-    rect(x + 2, y + 28, 8, 7, color);
-    rect(x + 14, y + 28, 8, 7, color);
-    rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
-    rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
-    rect(x - 5, y + 13, 6, 15, color);
+    int i;
+    const int segments = 16;
+    Vertex *v = (Vertex *)sceGuGetMemory(sizeof(Vertex) * (segments + 2));
+    v[0].color = color;
+    v[0].x = x + w * 0.5f;
+    v[0].y = y + h * 0.5f;
+    v[0].z = 0.0f;
+    for (i = 0; i <= segments; ++i) {
+        float a = (float)i * 6.28318530718f / (float)segments;
+        v[i + 1].color = color;
+        v[i + 1].x = x + w * 0.5f + cosf(a) * w * 0.5f;
+        v[i + 1].y = y + h * 0.5f + sinf(a) * h * 0.5f;
+        v[i + 1].z = 0.0f;
+    }
+    sceGuDrawArray(GU_TRIANGLE_FAN,
+        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+        segments + 2, NULL, v);
 }
 
 /*
- * Marche façon Among Us : alternance des jambes et léger rebond du corps.
- * La phase est décalée pour que les bots ne marchent pas tous à l'unisson.
- * Les previews de menu continuent d'utiliser drawCrewmate() en position idle.
+ * Equipier reconstruit en formes vectorielles :
+ * sac a dos, combinaison bombée, deux jambes mobiles et visiere en relief.
+ * Aucun PNG/GIF de skin n'est utilise par ce moteur.
  */
+static void drawCrewmatePose(float x, float y, unsigned int color,
+                             int phase, int moving)
+{
+    static const signed char gait[8] = {0, 1, 3, 2, 0, -1, -3, -2};
+    int step = moving ? gait[(phase >> 1) & 7] : 0;
+    float bob = moving ? (float)((phase & 7) < 4 ? 1 : 0) : 0.0f;
+    float bodyY = y - bob;
+
+    /* Ombre au sol et sac a dos. */
+    drawOval(x + 3, y + 32, 29, 7, RGB(8,13,22));
+    drawOval(x - 1, bodyY + 15, 11, 19, RGB(18,35,48));
+    drawOval(x + 1, bodyY + 16, 8, 16, color);
+
+    /* Jambes separees, avec une vraie alternance de marche. */
+    drawOval(x + 5.0f - (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
+    drawOval(x + 6.0f - (float)step, bodyY + 28, 9, 10, color);
+    drawOval(x + 19.0f + (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
+    drawOval(x + 20.0f + (float)step, bodyY + 28, 9, 10, color);
+
+    /* Bras cote gauche. */
+    drawOval(x + 1, bodyY + 15 + (float)(step * 0.25f),
+             9, 17, RGB(18,35,48));
+    drawOval(x + 2, bodyY + 16 + (float)(step * 0.25f),
+             7, 14, color);
+
+    /* Corps arrondi avec contour sombre. */
+    drawOval(x + 5, bodyY + 5, 27, 29, RGB(12,27,39));
+    drawOval(x + 7, bodyY + 7, 23, 26, color);
+    drawOval(x + 10, bodyY + 3, 18, 15, color);
+
+    /* Visiere bombée, contour, reflet et lueur. */
+    drawOval(x + 14, bodyY + 9, 22, 14, RGB(10,31,47));
+    drawOval(x + 15, bodyY + 10, 19, 11, RGB(105,190,218));
+    drawOval(x + 17, bodyY + 11, 13, 5, RGB(190,235,247));
+    drawOval(x + 29, bodyY + 14, 3, 2, RGB(225,249,255));
+}
+
+static void drawCrewmate(float x, float y, unsigned int color)
+{
+    drawCrewmatePose(x, y, color, 0, 0);
+}
+
 static void drawCrewmateAnimated(float x, float y, unsigned int color,
                                  int phase, int moving)
 {
-    int stride = moving ? ((phase & 7) < 4 ? 2 : -2) : 0;
-    int bob = moving ? ((phase & 3) == 0 ? 1 : 0) : 0;
-
-    y -= (float)bob;
-    rect(x, y + 8, 23, 25, color);
-    rect(x + 4, y + 2, 15, 10, color);
-
-    /* Deux pieds alternent vers l'avant pendant la marche. */
-    rect(x + 2 + (float)stride, y + 28, 8, 7, color);
-    rect(x + 14 - (float)stride, y + 28, 8, 7, color);
-
-    rect(x + 10, y + 7, 18, 10, RGB(130,220,245));
-    rect(x + 12, y + 8, 12, 3, RGB(205,245,255));
-    rect(x - 5, y + 13, 6, 15, color);
+    drawCrewmatePose(x, y, color, phase, moving);
 }
 
 static void drawDead(float x, float y)
@@ -346,28 +393,111 @@ static void initGame(void)
 /* MENU                                                */
 /* -------------------------------------------------- */
 
-static void drawMenu(void)
+typedef struct {
+    float u, v;
+    unsigned int color;
+    float x, y, z;
+} MenuTextureVertex;
+
+static void loadMainMenuTexture(void)
 {
-    const char *items[] = {"JOUER", "PARAMETRES", "QUITTER"};
+    static const char *paths[] = {
+        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/1_20261110_004844_0000.png",
+        "Assets/Pictures/1_20261110_004844_0000.png"
+    };
+    png_image image;
+    unsigned char *decoded;
     int i;
 
-    rect(0, 0, SW, SH, RGB(12,17,34));
-    rect(0, 200, SW, 72, RGB(20,28,50));
-    rect(20, 25, 4, 80, RGB(45,80,130));
-    rect(456, 45, 4, 100, RGB(45,80,130));
+    memset(&image, 0, sizeof(image));
+    image.version = PNG_IMAGE_VERSION;
+    for (i = 0; i < (int)(sizeof(paths) / sizeof(paths[0])); ++i) {
+        if (!png_image_begin_read_from_file(&image, paths[i]))
+            continue;
+        if (image.width != SW || image.height != SH) {
+            png_image_free(&image);
+            memset(&image, 0, sizeof(image));
+            image.version = PNG_IMAGE_VERSION;
+            continue;
+        }
+        image.format = PNG_FORMAT_RGBA;
+        decoded = (unsigned char *)malloc(PNG_IMAGE_SIZE(image));
+        mainMenuTexture = (unsigned int *)memalign(16, 512 * 512 * 4);
+        if (!decoded || !mainMenuTexture) {
+            if (decoded) free(decoded);
+            if (mainMenuTexture) free(mainMenuTexture);
+            decoded = NULL;
+            mainMenuTexture = NULL;
+            png_image_free(&image);
+            return;
+        }
+        memset(mainMenuTexture, 0, 512 * 512 * 4);
+        if (png_image_finish_read(&image, NULL, decoded, 0, NULL)) {
+            int row;
+            for (row = 0; row < SH; ++row)
+                memcpy((unsigned char *)mainMenuTexture + row * 512 * 4,
+                       decoded + row * SW * 4, SW * 4);
+            mainMenuTextureLoaded = 1;
+        }
+        free(decoded);
+        png_image_free(&image);
+        if (mainMenuTextureLoaded) {
+            sceKernelDcacheWritebackRange(mainMenuTexture, 512 * 512 * 4);
+            return;
+        }
+        free(mainMenuTexture);
+        mainMenuTexture = NULL;
+        memset(&image, 0, sizeof(image));
+        image.version = PNG_IMAGE_VERSION;
+    }
+}
 
-    drawCentered(22, "AMONG US SOLO PSP", RGB(255,255,255), 2);
-    drawCrewmate(28, 65, skins[skin]);
+static void drawMainMenuArtwork(void)
+{
+    MenuTextureVertex *v;
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexImage(0, 512, 512, 512, mainMenuTexture);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    v = (MenuTextureVertex *)sceGuGetMemory(sizeof(MenuTextureVertex) * 4);
+    v[0].u=0.0f;   v[0].v=0.0f;   v[0].x=0.0f;   v[0].y=0.0f;
+    v[1].u=480.0f; v[1].v=0.0f;   v[1].x=480.0f; v[1].y=0.0f;
+    v[2].u=0.0f;   v[2].v=272.0f; v[2].x=0.0f;   v[2].y=272.0f;
+    v[3].u=480.0f; v[3].v=272.0f; v[3].x=480.0f; v[3].y=272.0f;
+    v[0].color=v[1].color=v[2].color=v[3].color=0xFFFFFFFF;
+    v[0].z=v[1].z=v[2].z=v[3].z=0.0f;
+    sceGuDrawArray(GU_TRIANGLE_STRIP,
+        GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
+        GU_TRANSFORM_2D, 4, NULL, v);
+    sceGuDisable(GU_TEXTURE_2D);
+}
 
-    for (i = 0; i < 3; i++) {
-        unsigned int c = selectedMenu == i
-            ? RGB(50,210,255) : RGB(210,220,240);
-
-        drawCentered(100 + i * 32, items[i], c, 2);
+static void drawMenu(void)
+{
+    int selectedY;
+    if (mainMenuTextureLoaded) {
+        drawMainMenuArtwork();
+        /* Focus visuel sur les trois actions gerees par le jeu. */
+        selectedY = selectedMenu == 0 ? 80 :
+                    (selectedMenu == 1 ? 222 : 244);
+        rect(15, (float)selectedY, 145, 2, RGB(255,245,185));
+        rect(15, (float)(selectedY + 20), 145, 2, RGB(255,245,185));
+        rect(15, (float)selectedY, 2, 22, RGB(255,245,185));
+        rect(158, (float)selectedY, 2, 22, RGB(255,245,185));
+        return;
     }
 
-    drawCentered(226, "X VALIDER", RGB(255,255,255), 1);
-    drawCentered(242, "FLECHES NAVIGUER", RGB(170,190,220), 1);
+    /* Repli si l'image du menu n'est pas presente sur la Memory Stick. */
+    rect(0, 0, SW, SH, RGB(8,15,29));
+    rect(10, 10, 460, 252, RGB(22,38,53));
+    rect(15, 15, 450, 242, RGB(8,19,32));
+    drawCentered(22, "AMONG US SOLO PSP", RGB(235,250,255), 2);
+    drawCrewmate(28, 65, skins[skin]);
+    drawCentered(105, "JOUER", selectedMenu == 0 ? RGB(65,235,225) : RGB(220,230,240), 2);
+    drawCentered(145, "PARAMETRES", selectedMenu == 1 ? RGB(65,235,225) : RGB(220,230,240), 2);
+    drawCentered(185, "QUITTER", selectedMenu == 2 ? RGB(65,235,225) : RGB(220,230,240), 2);
 }
 
 static void drawCreateGame(void)
@@ -410,7 +540,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.2", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.3", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
@@ -803,6 +933,7 @@ int main(void)
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_DIGITAL);
 
     sceGuInit();
+    loadMainMenuTexture();
     sceGuStart(GU_DIRECT, guList);
 
     sceGuDrawBuffer(GU_PSM_8888, (void *)0, BW);
