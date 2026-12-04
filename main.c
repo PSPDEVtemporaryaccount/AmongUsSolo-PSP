@@ -488,8 +488,11 @@ static void drawMap(void)
 
     for(i=0;i<botCount;i++){
         float bx,by; botPosition(i,&bx,&by);
-        if(aiGame.bots[i].alive) drawCrewmate(bx,by,skins[(i+2)%10]);
-        else drawDead(bx,by);
+        if (aiGame.bots[i].alive) {
+            int botMoving = (aiGame.bots[i].room != aiGame.bots[i].target_room);
+            drawCrewmateAnimated(bx, by, skins[(i+2)%10],
+                                 animationFrame + i * 3, botMoving);
+        } else drawDead(bx,by);
     }
     drawCrewmateAnimated(playerX, playerY, skins[skin],
                          animationFrame, playerMoving);
