@@ -78,8 +78,8 @@ static const int tasksTotal = 4;
 static int taskIndex = 0;
 static int taskProgress = 0;
 
-static float playerX = 225.0f;
-static float playerY = 125.0f;
+static float playerX = 255.0f;
+static float playerY = 68.0f;
 
 static int win = 0;
 static unsigned int oldButtons = 0;
@@ -280,17 +280,25 @@ static void saveAiLearning(void)
 }
 static int roomForPlayer(void)
 {
-    if(playerX<195.0f&&playerY<125.0f)return 0;
-    if(playerX>=285.0f&&playerY<125.0f)return 7;
-    if(playerX<195.0f&&playerY>=125.0f)return 8;
-    if(playerX>=285.0f&&playerY>=125.0f)return 11;
-    return 6;
+    if(playerY<112.0f && playerX>190.0f && playerX<330.0f) return 2; /* Cafeteria */
+    if(playerX<105.0f && playerY<100.0f) return 0; /* Upper engine */
+    if(playerX<75.0f && playerY<180.0f) return 8; /* Reactor */
+    if(playerX<155.0f && playerY<180.0f) return 1; /* Security */
+    if(playerX<225.0f && playerY<145.0f) return 9; /* MedBay */
+    if(playerX<225.0f && playerY>175.0f) return 10; /* Electrical */
+    if(playerY>180.0f && playerX<330.0f) return 6; /* Storage */
+    if(playerX>315.0f && playerY<110.0f) return 3; /* Admin */
+    if(playerX>405.0f && playerY<160.0f) return 7; /* Navigation */
+    if(playerX>340.0f && playerY>180.0f) return 11; /* Shields */
+    if(playerX>260.0f && playerY>130.0f) return 5; /* Communications */
+    return 4; /* Weapons / corridors */
 }
 static void roomPosition(int room,float *x,float *y)
 {
-    static const float px[AI_ROOM_COUNT]={65,135,220,360,360,290,220,360,65,135,220,360};
-    static const float py[AI_ROOM_COUNT]={60,60,80,60,130,130,185,65,195,205,60,195};
-    if(room<0||room>=AI_ROOM_COUNT)room=0;
+    /* Centres des 12 zones logiques de The Skeld, en 480x272. */
+    static const float px[AI_ROOM_COUNT]={82,126,255,350,420,300,260,438,48,190,185,390};
+    static const float py[AI_ROOM_COUNT]={62,142,68,82,120,158,218,140,130,112,215,220};
+    if(room<0||room>=AI_ROOM_COUNT)room=2;
     *x=px[room];*y=py[room];
 }
 static void botPosition(int index,float *x,float *y)
@@ -301,7 +309,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=225.0f;playerY=125.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
+    playerX=255.0f;playerY=68.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     role=(aiGame.human_role==AI_IMPOSTOR)?ROLE_IMPOSTOR:ROLE_CREWMATE;
     playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
@@ -387,49 +395,84 @@ static void drawMap(void)
 {
     int i;
     char buf[32];
+    unsigned int wall=RGB(32,43,46), floor=RGB(104,112,105);
+    unsigned int corridor=RGB(83,119,128), edge=RGB(20,29,33);
+    unsigned int room=RGB(75,91,88), light=RGB(150,166,154);
 
-    rect(0, 0, SW, SH, RGB(26,31,43));
+    /* Fond de coque et couloirs : plan The Skeld adapte au 480x272. */
+    rect(0,0,SW,SH,RGB(15,22,25));
+    rect(22,18,436,236,wall);
+    rect(30,25,420,220,edge);
 
-    rect(15, 20, 180, 85, RGB(42,52,68));
-    rect(285, 20, 180, 85, RGB(42,52,68));
-    rect(15, 155, 180, 95, RGB(42,52,68));
-    rect(285, 155, 180, 95, RGB(42,52,68));
-    rect(195, 55, 90, 160, RGB(50,60,76));
+    /* Couloirs principaux, dessines avant les salles. */
+    rect(92,53,120,18,corridor);       /* upper engine -> cafeteria */
+    rect(210,53,120,18,corridor);      /* cafeteria -> weapons */
+    rect(242,88,22,80,corridor);       /* cafeteria -> central */
+    rect(120,132,142,18,corridor);     /* medbay/security -> central */
+    rect(55,145,170,18,corridor);      /* reactor -> electrical */
+    rect(175,160,22,48,corridor);      /* electrical -> storage */
+    rect(250,158,130,18,corridor);     /* storage -> comms/shields */
+    rect(325,82,22,100,corridor);      /* admin -> lower */
+    rect(345,112,95,18,corridor);      /* navigation corridor */
+    rect(382,180,22,42,corridor);      /* shields access */
 
-    rect(15, 20, 180, 3, RGB(100,120,150));
-    rect(15, 102, 180, 3, RGB(100,120,150));
-    rect(285, 20, 180, 3, RGB(100,120,150));
-    rect(285, 102, 180, 3, RGB(100,120,150));
+    /* Salles avec contours, sols et reperes visuels. */
+    rect(205,18,125,94,edge); rect(209,22,117,86,RGB(139,145,128));
+    rect(218,30,99,68,RGB(166,169,147));
+    /* Tables de cafeteria */
+    rect(229,40,22,13,RGB(40,115,157)); rect(270,40,22,13,RGB(40,115,157));
+    rect(249,72,22,13,RGB(40,115,157)); rect(218,77,18,12,RGB(40,115,157));
+    rect(292,77,18,12,RGB(40,115,157));
 
-    drawText(30, 28, "CAFETERIA", RGB(180,195,215), 1);
-    drawText(300, 28, "ADMIN", RGB(180,195,215), 1);
-    drawText(30, 165, "ELECTRICITE", RGB(180,195,215), 1);
-    drawText(300, 165, "MEDBAY", RGB(180,195,215), 1);
+    rect(30,28,67,48,edge); rect(34,32,59,40,room); /* upper engine */
+    rect(31,111,55,61,edge); rect(35,115,47,53,RGB(72,66,103)); /* reactor */
+    rect(91,106,65,55,edge); rect(95,110,57,47,RGB(91,77,105)); /* security */
+    rect(155,92,65,48,edge); rect(159,96,57,40,RGB(103,125,130)); /* medbay */
+    rect(150,183,68,53,edge); rect(154,187,60,45,RGB(92,79,71)); /* electrical */
+    rect(218,184,105,58,edge); rect(222,188,97,50,RGB(91,100,91)); /* storage */
+    rect(325,35,57,61,edge); rect(329,39,49,53,RGB(115,89,101)); /* admin */
+    rect(386,94,58,58,edge); rect(390,98,50,50,RGB(83,105,119)); /* navigation */
+    rect(354,190,75,47,edge); rect(358,194,67,39,RGB(112,105,83)); /* shields */
+    rect(265,139,65,43,edge); rect(269,143,57,35,RGB(88,111,103)); /* comms */
+    rect(103,174,42,38,edge); rect(107,178,34,30,RGB(105,92,82)); /* lower engine */
+    rect(30,178,67,58,edge); rect(34,182,59,50,RGB(91,75,68)); /* reactor lower */
 
-    rect(65, 65, 12, 12, RGB(255,220,50));
-    rect(360, 65, 12, 12, RGB(255,220,50));
-    rect(65, 195, 12, 12, RGB(255,220,50));
-    rect(360, 195, 12, 12, RGB(255,220,50));
+    /* Portes et details de salle. */
+    rect(206,107,18,4,light); rect(242,107,18,4,light);
+    rect(92,53,4,18,light); rect(151,132,8,4,light);
+    rect(217,202,5,18,light); rect(320,203,5,18,light);
+    rect(379,113,5,18,light); rect(352,191,5,18,light);
+    drawText(226,25,"CAFETERIA",RGB(28,45,48),1);
+    drawText(40,37,"UPPER ENG",RGB(225,230,220),1);
+    drawText(39,121,"REACTOR",RGB(225,230,220),1);
+    drawText(100,117,"SECURITY",RGB(225,230,220),1);
+    drawText(164,103,"MEDBAY",RGB(30,45,50),1);
+    drawText(158,194,"ELECTRICAL",RGB(230,220,205),1);
+    drawText(235,195,"STORAGE",RGB(230,230,210),1);
+    drawText(336,45,"ADMIN",RGB(235,220,225),1);
+    drawText(397,105,"NAV",RGB(225,230,240),1);
+    drawText(368,201,"SHIELDS",RGB(35,45,40),1);
+    drawText(278,151,"COMMS",RGB(230,235,225),1);
 
-    for (i = 0; i < botCount; i++) {
-        float bx,by;
-        botPosition(i,&bx,&by);
-        if(aiGame.bots[i].alive)drawCrewmate(bx,by,skins[(i+2)%10]);
+    /* Emplacements de taches. */
+    rect(48,142,7,7,RGB(255,210,55));
+    rect(170,116,7,7,RGB(255,210,55));
+    rect(283,210,7,7,RGB(255,210,55));
+    rect(403,122,7,7,RGB(255,210,55));
+
+    for(i=0;i<botCount;i++){
+        float bx,by; botPosition(i,&bx,&by);
+        if(aiGame.bots[i].alive) drawCrewmate(bx,by,skins[(i+2)%10]);
         else drawDead(bx,by);
     }
+    drawCrewmate(playerX,playerY,skins[skin]);
 
-    drawCrewmate(playerX, playerY, skins[skin]);
-
-    rect(0, 0, SW, 18, RGB(5,8,18));
-    sprintf(buf, "TACHES %d/%d", tasksDone, tasksTotal);
-    drawText(8, 5, buf, RGB(255,255,255), 1);
-
-    rect(8, 22, 105, 5, RGB(60,60,70));
-    rect(8, 22, 105.0f * tasksDone / tasksTotal, 5,
-         RGB(50,230,100));
-
-    drawText(8, 254, "X TACHE  CARRE ACTION  START REUNION",
-             RGB(255,255,255), 1);
+    rect(0,0,SW,18,RGB(5,8,18));
+    sprintf(buf,"TACHES %d/%d",tasksDone,tasksTotal);
+    drawText(8,5,buf,RGB(255,255,255),1);
+    rect(8,22,105,5,RGB(60,60,70));
+    rect(8,22,105.0f*tasksDone/tasksTotal,5,RGB(50,230,100));
+    drawText(8,254,"X TACHE  CARRE ACTION  START REUNION",RGB(255,255,255),1);
 }
 
 /* -------------------------------------------------- */
