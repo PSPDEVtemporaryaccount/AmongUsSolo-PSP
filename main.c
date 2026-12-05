@@ -574,27 +574,6 @@ static void drawMainMenuArtwork(void)
     drawTexture(mainMenuTexture);
 }
 
-static void drawMainMenuArtwork(void)
-{
-    MenuTextureVertex *v;
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-    sceGuTexImage(0, 512, 512, 512, mainMenuTexture);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    v = (MenuTextureVertex *)sceGuGetMemory(sizeof(MenuTextureVertex) * 4);
-    v[0].u=0.0f;   v[0].v=0.0f;   v[0].x=0.0f;   v[0].y=0.0f;
-    v[1].u=480.0f; v[1].v=0.0f;   v[1].x=480.0f; v[1].y=0.0f;
-    v[2].u=0.0f;   v[2].v=272.0f; v[2].x=0.0f;   v[2].y=272.0f;
-    v[3].u=480.0f; v[3].v=272.0f; v[3].x=480.0f; v[3].y=272.0f;
-    v[0].color=v[1].color=v[2].color=v[3].color=0xFFFFFFFF;
-    v[0].z=v[1].z=v[2].z=v[3].z=0.0f;
-    sceGuDrawArray(GU_TRIANGLE_STRIP,
-        GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
-        GU_TRANSFORM_2D, 4, NULL, v);
-    sceGuDisable(GU_TEXTURE_2D);
-}
-
 static void drawMenu(void)
 {
     int selectedY;
