@@ -640,7 +640,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.3", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.4", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
