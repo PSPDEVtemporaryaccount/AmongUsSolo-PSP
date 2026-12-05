@@ -21,9 +21,10 @@ jobs:
       - name: Upload EBOOT.PBP
         uses: actions/upload-artifact@v4
         with:
-          name: AmongUsSolo-0.5.3-EBOOT
+          name: AmongUsSolo-0.5.4-EBOOT
           path: |
             EBOOT.PBP
             Assets/Pictures/1_20261110_004844_0000.png
+            Assets/Pictures/ic_TheSkeldMap.png
           if-no-files-found: error
           
