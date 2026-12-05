@@ -124,9 +124,7 @@ static int animationFrame = 0;
 static int playerMoving = 0;
 static int selectedVote = 0;
 
-/* Menu principal original de PSPDEV (texture chargee depuis Assets/Pictures). */
-static unsigned int *mainMenuTexture = NULL;
-static int mainMenuTextureLoaded = 0;
+/* Textures chargees depuis Assets/Pictures au demarrage. */
 
 /* Police pixel 5x7 : espace, A-Z, 0-9 */
 
