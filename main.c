@@ -400,58 +400,180 @@ typedef struct {
     float x, y, z;
 } MenuTextureVertex;
 
+static unsigned int *mainMenuTexture = NULL;
+static unsigned int *theSkeldTexture = NULL;
+static int mainMenuTextureLoaded = 0;
+static int theSkeldTextureLoaded = 0;
+
+/*
+ * Lit un PNG en flux et le redimensionne directement vers une texture PSP
+ * 480x272 (stockee dans un buffer 512x512). Cela evite de decoder les
+ * 11,9 Mo de The Skeld en pleine resolution dans la RAM limitee de la PSP.
+ */
+static unsigned int *loadPngTexture(const char *path)
+{
+    FILE *fp = NULL;
+    png_structp png = NULL;
+    png_infop info = NULL;
+    png_bytep row = NULL;
+    unsigned int *texture = NULL;
+    png_uint_32 srcW = 0, srcH = 0, srcY;
+    png_size_t rowBytes;
+    int bitDepth, colorType, interlaceType, compressionType, filterType;
+    int passes, pass, y, x, destY;
+
+    fp = fopen(path, "rb");
+    if (!fp) return NULL;
+
+    png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+    if (!png) { fclose(fp); return NULL; }
+
+    info = png_create_info_struct(png);
+    if (!info) {
+        png_destroy_read_struct(&png, NULL, NULL);
+        fclose(fp);
+        return NULL;
+    }
+
+    if (setjmp(png_jmpbuf(png))) {
+        if (row) free(row);
+        if (texture) free(texture);
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return NULL;
+    }
+
+    png_init_io(png, fp);
+    png_read_info(png, info);
+    png_get_IHDR(png, info, &srcW, &srcH, &bitDepth, &colorType,
+                 &interlaceType, &compressionType, &filterType);
+
+    if (srcW == 0 || srcH == 0 || srcW > 16384 || srcH > 16384 ||
+        interlaceType != PNG_INTERLACE_NONE) {
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return NULL;
+    }
+
+    if (bitDepth == 16) png_set_strip_16(png);
+    if (colorType == PNG_COLOR_TYPE_PALETTE) png_set_palette_to_rgb(png);
+    if (colorType == PNG_COLOR_TYPE_GRAY && bitDepth < 8)
+        png_set_expand_gray_1_2_4_to_8(png);
+    if (png_get_valid(png, info, PNG_INFO_tRNS))
+        png_set_tRNS_to_alpha(png);
+    if (colorType == PNG_COLOR_TYPE_GRAY ||
+        colorType == PNG_COLOR_TYPE_GRAY_ALPHA)
+        png_set_gray_to_rgb(png);
+    if (!(colorType & PNG_COLOR_MASK_ALPHA) &&
+        !png_get_valid(png, info, PNG_INFO_tRNS))
+        png_set_add_alpha(png, 0xFF, PNG_FILLER_AFTER);
+
+    passes = png_set_interlace_handling(png);
+    png_read_update_info(png, info);
+    rowBytes = png_get_rowbytes(png, info);
+    if (png_get_channels(png, info) != 4 || rowBytes < (png_size_t)srcW * 4) {
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return NULL;
+    }
+
+    row = (png_bytep)malloc(rowBytes);
+    texture = (unsigned int *)memalign(16, 512 * 512 * 4);
+    if (!row || !texture) {
+        if (row) free(row);
+        if (texture) free(texture);
+        png_destroy_read_struct(&png, &info, NULL);
+        fclose(fp);
+        return NULL;
+    }
+
+    memset(texture, 0, 512 * 512 * 4);
+    memset(row, 0, rowBytes);
+
+    for (pass = 0; pass < passes; ++pass) {
+        destY = 0;
+        for (srcY = 0; srcY < srcH; ++srcY) {
+            png_read_row(png, row, NULL);
+            while (destY < SH &&
+                   ((png_uint_32)destY * srcH) / SH == srcY) {
+                unsigned char *dst =
+                    (unsigned char *)texture + destY * 512 * 4;
+                for (x = 0; x < SW; ++x) {
+                    png_uint_32 srcX = ((png_uint_32)x * srcW) / SW;
+                    memcpy(dst + x * 4, row + srcX * 4, 4);
+                }
+                ++destY;
+            }
+        }
+    }
+
+    png_read_end(png, NULL);
+    free(row);
+    png_destroy_read_struct(&png, &info, NULL);
+    fclose(fp);
+    sceKernelDcacheWritebackRange(texture, 512 * 512 * 4);
+    return texture;
+}
+
+static unsigned int *loadPngFromPaths(const char **paths, int count)
+{
+    int i;
+    unsigned int *texture;
+    for (i = 0; i < count; ++i) {
+        texture = loadPngTexture(paths[i]);
+        if (texture) return texture;
+    }
+    return NULL;
+}
+
 static void loadMainMenuTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/1_20261110_004844_0000.png",
         "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/1_20261110_004844_0000.png",
         "Assets/Pictures/1_20261110_004844_0000.png"
     };
-    png_image image;
-    unsigned char *decoded;
-    int i;
+    mainMenuTexture = loadPngFromPaths(paths, 3);
+    mainMenuTextureLoaded = (mainMenuTexture != NULL);
+}
 
-    memset(&image, 0, sizeof(image));
-    image.version = PNG_IMAGE_VERSION;
-    for (i = 0; i < (int)(sizeof(paths) / sizeof(paths[0])); ++i) {
-        if (!png_image_begin_read_from_file(&image, paths[i]))
-            continue;
-        if (image.width != SW || image.height != SH) {
-            png_image_free(&image);
-            memset(&image, 0, sizeof(image));
-            image.version = PNG_IMAGE_VERSION;
-            continue;
-        }
-        image.format = PNG_FORMAT_RGBA;
-        decoded = (unsigned char *)malloc(PNG_IMAGE_SIZE(image));
-        mainMenuTexture = (unsigned int *)memalign(16, 512 * 512 * 4);
-        if (!decoded || !mainMenuTexture) {
-            if (decoded) free(decoded);
-            if (mainMenuTexture) free(mainMenuTexture);
-            decoded = NULL;
-            mainMenuTexture = NULL;
-            png_image_free(&image);
-            return;
-        }
-        memset(mainMenuTexture, 0, 512 * 512 * 4);
-        if (png_image_finish_read(&image, NULL, decoded, 0, NULL)) {
-            int row;
-            for (row = 0; row < SH; ++row)
-                memcpy((unsigned char *)mainMenuTexture + row * 512 * 4,
-                       decoded + row * SW * 4, SW * 4);
-            mainMenuTextureLoaded = 1;
-        }
-        free(decoded);
-        png_image_free(&image);
-        if (mainMenuTextureLoaded) {
-            sceKernelDcacheWritebackRange(mainMenuTexture, 512 * 512 * 4);
-            return;
-        }
-        free(mainMenuTexture);
-        mainMenuTexture = NULL;
-        memset(&image, 0, sizeof(image));
-        image.version = PNG_IMAGE_VERSION;
-    }
+static void loadTheSkeldTexture(void)
+{
+    static const char *paths[] = {
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/ic_TheSkeldMap.png",
+        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/ic_TheSkeldMap.png",
+        "Assets/Pictures/ic_TheSkeldMap.png"
+    };
+    theSkeldTexture = loadPngFromPaths(paths, 3);
+    theSkeldTextureLoaded = (theSkeldTexture != NULL);
+}
+
+static void drawTexture(unsigned int *texture)
+{
+    MenuTextureVertex *v;
+    if (!texture) return;
+
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexImage(0, 512, 512, 512, texture);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    v = (MenuTextureVertex *)sceGuGetMemory(sizeof(MenuTextureVertex) * 4);
+    v[0].u=0.0f;   v[0].v=0.0f;   v[0].x=0.0f;   v[0].y=0.0f;
+    v[1].u=480.0f; v[1].v=0.0f;   v[1].x=480.0f; v[1].y=0.0f;
+    v[2].u=0.0f;   v[2].v=272.0f; v[2].x=0.0f;   v[2].y=272.0f;
+    v[3].u=480.0f; v[3].v=272.0f; v[3].x=480.0f; v[3].y=272.0f;
+    v[0].color=v[1].color=v[2].color=v[3].color=0xFFFFFFFF;
+    v[0].z=v[1].z=v[2].z=v[3].z=0.0f;
+    sceGuDrawArray(GU_TRIANGLE_STRIP,
+        GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
+        GU_TRANSFORM_2D, 4, NULL, v);
+    sceGuDisable(GU_TEXTURE_2D);
+}
+
+static void drawMainMenuArtwork(void)
+{
+    drawTexture(mainMenuTexture);
 }
 
 static void drawMainMenuArtwork(void)
@@ -552,88 +674,41 @@ static void drawMap(void)
 {
     int i;
     char buf[32];
-    unsigned int wall=RGB(32,43,46), floor=RGB(104,112,105);
-    unsigned int corridor=RGB(83,119,128), edge=RGB(20,29,33);
-    unsigned int room=RGB(75,91,88), light=RGB(150,166,154);
 
-    /* Fond de coque et couloirs : plan The Skeld adapte au 480x272. */
-    rect(0,0,SW,SH,RGB(15,22,25));
-    rect(22,18,436,236,wall);
-    rect(30,25,420,220,edge);
-
-    /* Couloirs principaux, dessines avant les salles. */
-    rect(92,53,120,18,corridor);       /* upper engine -> cafeteria */
-    rect(210,53,120,18,corridor);      /* cafeteria -> weapons */
-    rect(242,88,22,80,corridor);       /* cafeteria -> central */
-    rect(120,132,142,18,corridor);     /* medbay/security -> central */
-    rect(55,145,170,18,corridor);      /* reactor -> electrical */
-    rect(175,160,22,48,corridor);      /* electrical -> storage */
-    rect(250,158,130,18,corridor);     /* storage -> comms/shields */
-    rect(325,82,22,100,corridor);      /* admin -> lower */
-    rect(345,112,95,18,corridor);      /* navigation corridor */
-    rect(382,180,22,42,corridor);      /* shields access */
-
-    /* Salles avec contours, sols et reperes visuels. */
-    rect(205,18,125,94,edge); rect(209,22,117,86,RGB(139,145,128));
-    rect(218,30,99,68,RGB(166,169,147));
-    /* Tables de cafeteria */
-    rect(229,40,22,13,RGB(40,115,157)); rect(270,40,22,13,RGB(40,115,157));
-    rect(249,72,22,13,RGB(40,115,157)); rect(218,77,18,12,RGB(40,115,157));
-    rect(292,77,18,12,RGB(40,115,157));
-
-    rect(30,28,67,48,edge); rect(34,32,59,40,room); /* upper engine */
-    rect(31,111,55,61,edge); rect(35,115,47,53,RGB(72,66,103)); /* reactor */
-    rect(91,106,65,55,edge); rect(95,110,57,47,RGB(91,77,105)); /* security */
-    rect(155,92,65,48,edge); rect(159,96,57,40,RGB(103,125,130)); /* medbay */
-    rect(150,183,68,53,edge); rect(154,187,60,45,RGB(92,79,71)); /* electrical */
-    rect(218,184,105,58,edge); rect(222,188,97,50,RGB(91,100,91)); /* storage */
-    rect(325,35,57,61,edge); rect(329,39,49,53,RGB(115,89,101)); /* admin */
-    rect(386,94,58,58,edge); rect(390,98,50,50,RGB(83,105,119)); /* navigation */
-    rect(354,190,75,47,edge); rect(358,194,67,39,RGB(112,105,83)); /* shields */
-    rect(265,139,65,43,edge); rect(269,143,57,35,RGB(88,111,103)); /* comms */
-    rect(103,174,42,38,edge); rect(107,178,34,30,RGB(105,92,82)); /* lower engine */
-    rect(30,178,67,58,edge); rect(34,182,59,50,RGB(91,75,68)); /* reactor lower */
-
-    /* Portes et details de salle. */
-    rect(206,107,18,4,light); rect(242,107,18,4,light);
-    rect(92,53,4,18,light); rect(151,132,8,4,light);
-    rect(217,202,5,18,light); rect(320,203,5,18,light);
-    rect(379,113,5,18,light); rect(352,191,5,18,light);
-    drawText(226,25,"CAFETERIA",RGB(28,45,48),1);
-    drawText(40,37,"UPPER ENG",RGB(225,230,220),1);
-    drawText(39,121,"REACTOR",RGB(225,230,220),1);
-    drawText(100,117,"SECURITY",RGB(225,230,220),1);
-    drawText(164,103,"MEDBAY",RGB(30,45,50),1);
-    drawText(158,194,"ELECTRICAL",RGB(230,220,205),1);
-    drawText(235,195,"STORAGE",RGB(230,230,210),1);
-    drawText(336,45,"ADMIN",RGB(235,220,225),1);
-    drawText(397,105,"NAV",RGB(225,230,240),1);
-    drawText(368,201,"SHIELDS",RGB(35,45,40),1);
-    drawText(278,151,"COMMS",RGB(230,235,225),1);
-
-    /* Emplacements de taches. */
-    rect(48,142,7,7,RGB(255,210,55));
-    rect(170,116,7,7,RGB(255,210,55));
-    rect(283,210,7,7,RGB(255,210,55));
-    rect(403,122,7,7,RGB(255,210,55));
-
-    for(i=0;i<botCount;i++){
-        float bx,by; botPosition(i,&bx,&by);
-        if (aiGame.bots[i].alive) {
-            int botMoving = (aiGame.bots[i].room != aiGame.bots[i].target_room);
-            drawCrewmateAnimated(bx, by, skins[(i+2)%10],
-                                 animationFrame + i * 3, botMoving);
-        } else drawDead(bx,by);
+    /* The Skeld est une vraie texture PNG, pas un plan dessine en rectangles. */
+    if (theSkeldTextureLoaded) {
+        drawTexture(theSkeldTexture);
+    } else {
+        rect(0, 0, SW, SH, RGB(18,25,34));
+        drawCentered(118, "THE SKELD PNG INTROUVABLE",
+                     RGB(255,210,90), 1);
     }
+
+    /* Les equipiers et le joueur restent animes au-dessus de la carte. */
+    for (i = 0; i < botCount; ++i) {
+        float bx, by;
+        botPosition(i, &bx, &by);
+        if (aiGame.bots[i].alive) {
+            int botMoving =
+                (aiGame.bots[i].room != aiGame.bots[i].target_room);
+            drawCrewmateAnimated(bx, by, skins[(i + 2) % 10],
+                                 animationFrame + i * 3, botMoving);
+        } else {
+            drawDead(bx, by);
+        }
+    }
+
     drawCrewmateAnimated(playerX, playerY, skins[skin],
                          animationFrame, playerMoving);
 
-    rect(0,0,SW,18,RGB(5,8,18));
-    sprintf(buf,"TACHES %d/%d",tasksDone,tasksTotal);
-    drawText(8,5,buf,RGB(255,255,255),1);
-    rect(8,22,105,5,RGB(60,60,70));
-    rect(8,22,105.0f*tasksDone/tasksTotal,5,RGB(50,230,100));
-    drawText(8,254,"X TACHE  CARRE ACTION  START REUNION",RGB(255,255,255),1);
+    /* HUD conserve au-dessus de la texture de fond. */
+    rect(0, 0, SW, 18, RGB(5,8,18));
+    sprintf(buf, "TACHES %d/%d", tasksDone, tasksTotal);
+    drawText(8, 5, buf, RGB(255,255,255), 1);
+    rect(8, 22, 105, 5, RGB(60,60,70));
+    rect(8, 22, 105.0f * tasksDone / tasksTotal, 5, RGB(50,230,100));
+    drawText(8, 254, "X TACHE  CARRE ACTION  START REUNION",
+             RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
@@ -938,6 +1013,7 @@ int main(void)
 
     sceGuInit();
     loadMainMenuTexture();
+    loadTheSkeldTexture();
     sceGuStart(GU_DIRECT, guList);
 
     sceGuDrawBuffer(GU_PSM_8888, (void *)0, BW);
