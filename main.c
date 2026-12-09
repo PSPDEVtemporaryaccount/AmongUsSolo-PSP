@@ -72,7 +72,7 @@ enum {
 static int scene = SCENE_MENU;
 static int role = ROLE_CREWMATE;
 static int selectedMenu = 0;
-static int skin = 0;
+static int skin = 1; /* Rouge est le personnage de base. */
 static int speedIndex = 2;
 
 static int tasksDone = 0;
@@ -320,6 +320,16 @@ static void drawCrewmateAnimated(float x, float y, unsigned int color,
     drawCrewmatePose(x, y, color, phase, moving);
 }
 
+/* JEB_ reprend l'effet arc-en-ciel du mouton jeb_ de Minecraft. */
+static unsigned int jebRainbowColor(int frame)
+{
+    float t = (float)frame * 0.045f;
+    int r = (int)(127.5f + 127.5f * sinf(t));
+    int g = (int)(127.5f + 127.5f * sinf(t + 2.0943951f));
+    int b = (int)(127.5f + 127.5f * sinf(t + 4.1887902f));
+    return RGB(r, g, b);
+}
+
 static void drawDead(float x, float y)
 {
     rect(x, y + 12, 24, 8, RGB(180,30,30));
@@ -383,6 +393,8 @@ static void initGame(void)
 {
     playerX=255.0f;playerY=68.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
+    /* Le premier bot est notre JEB_ arc-en-ciel. */
+    snprintf(aiGame.bots[0].name, sizeof(aiGame.bots[0].name), "JEB_");
     role=(aiGame.human_role==AI_IMPOSTOR)?ROLE_IMPOSTOR:ROLE_CREWMATE;
     playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
     scene=SCENE_ROLE;
@@ -640,7 +652,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.4", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.5", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
@@ -668,8 +680,15 @@ static void drawMap(void)
         if (aiGame.bots[i].alive) {
             int botMoving =
                 (aiGame.bots[i].room != aiGame.bots[i].target_room);
-            drawCrewmateAnimated(bx, by, skins[(i + 2) % 10],
-                                 animationFrame + i * 3, botMoving);
+            if (i == 0) {
+                drawCrewmateAnimated(bx, by, jebRainbowColor(animationFrame),
+                                     animationFrame, botMoving);
+                drawText((int)bx + 2, (int)by - 10, "JEB_",
+                         RGB(255,255,255), 1);
+            } else {
+                drawCrewmateAnimated(bx, by, skins[(i + 2) % 10],
+                                     animationFrame + i * 3, botMoving);
+            }
         } else {
             drawDead(bx, by);
         }
