@@ -14,6 +14,7 @@
 #include <pspkernel.h>
 #include <pspiofilemgr.h>
 #include "ai.h"
+#include "voice_engine.h"
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -54,7 +55,8 @@ enum {
     SCENE_GAME,
     SCENE_TASK,
     SCENE_MEETING,
-    SCENE_END
+    SCENE_END,
+    SCENE_KEYBOARD
 };
 
 enum {
@@ -123,6 +125,11 @@ static int playerRoom = 0;
 static int animationFrame = 0;
 static int playerMoving = 0;
 static int selectedVote = 0;
+static int keyboardCursor = 0;
+static int voiceLevel = 0;
+static int voiceStatus = 0;
+static char playerMessage[64] = "";
+static int playerMessageLength = 0;
 
 /* Textures chargees depuis Assets/Pictures au demarrage. */
 
@@ -652,7 +659,7 @@ static void drawSettings(void)
 
     drawCentered(225, "X SAUVER O RETOUR",
                  RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.5", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION 0.5.6", RGB(150,165,190), 1);
 }
 
 /* -------------------------------------------------- */
@@ -809,7 +816,49 @@ static void drawMeeting(void)
         else snprintf(target,sizeof(target),"JOUEUR");
         drawText(28,218,"CIBLE:",RGB(255,255,255),1);drawText(78,218,target,RGB(70,220,255),1);
         drawText(28,236,"HAUT BAS CHOISIR  X VOTER",RGB(255,255,255),1);
-    }else drawCentered(236,"LES BOTS DISCUTENT...",RGB(220,220,230),1);
+    }else drawCentered(236,"TRIANGLE : OUVRIR LE CLAVIER",RGB(220,220,230),1);
+}
+
+static void drawKeyboard(void)
+{
+    static const char *rows[] = { "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN" };
+    int row, col, index = 0;
+    char label[2];
+    rect(0,0,SW,SH,RGB(20,29,39));
+    rect(10,8,460,80,RGB(42,59,68));
+    drawText(20,15,"CHAT - MESSAGE",RGB(150,235,220),1);
+    drawText(20,38,playerMessage,RGB(255,255,255),2);
+    drawText(20,67,"TRIANGLE MICRO  O RETOUR",RGB(180,205,210),1);
+
+    for(row=0;row<3;row++){
+        int count=(int)strlen(rows[row]);
+        int startX=row==0?22:(row==1?42:112);
+        int y=103+row*36;
+        for(col=0;col<count;col++,index++){
+            int x=startX+col*42;
+            int selected=(keyboardCursor==index);
+            rect((float)x,(float)y,37,29,selected?RGB(80,210,190):RGB(62,83,91));
+            label[0]=rows[row][col];label[1]='\\0';
+            drawText(x+14,y+10,label,selected?RGB(12,28,34):RGB(245,250,250),2);
+        }
+    }
+    {
+        int selected=keyboardCursor==26;
+        rect(22,214,178,34,selected?RGB(80,210,190):RGB(62,83,91));
+        drawText(72,226,"ESPACE",selected?RGB(12,28,34):RGB(255,255,255),1);
+        selected=keyboardCursor==27;
+        rect(207,214,116,34,selected?RGB(80,210,190):RGB(62,83,91));
+        drawText(225,226,"EFFACER",selected?RGB(12,28,34):RGB(255,255,255),1);
+        selected=keyboardCursor==28;
+        rect(330,214,128,34,selected?RGB(80,210,190):RGB(62,83,91));
+        drawText(360,226,"ENVOYER",selected?RGB(12,28,34):RGB(255,255,255),1);
+    }
+    if(voiceStatus){
+        char status[40];
+        snprintf(status,sizeof(status),"MIC %d%% - CAPTURE OK",voiceLevel);
+        drawText(270,15,status,RGB(120,240,190),1);
+    }
+    drawText(20,258,"FLECHES NAVIGUER  X VALIDER",RGB(210,220,225),1);
 }
 
 /* -------------------------------------------------- */
@@ -975,12 +1024,38 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CIRCLE)
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
+        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
         if(aiGame.phase==AI_VOTING){
             if(pressed&PSP_CTRL_UP){selectedVote=(selectedVote+botCount)%(botCount+1);}
             if(pressed&PSP_CTRL_DOWN){selectedVote=(selectedVote+1)%(botCount+1);}
             if(pressed&PSP_CTRL_CROSS)ai_player_vote(&aiGame,selectedVote);
         }
         if(pressed&PSP_CTRL_CIRCLE&&aiGame.phase==AI_PLAYING)scene=SCENE_GAME;
+    } else if (scene == SCENE_KEYBOARD) {
+        if(pressed&PSP_CTRL_CIRCLE) { scene=SCENE_MEETING; }
+        if(pressed&PSP_CTRL_LEFT) { if(keyboardCursor>0)--keyboardCursor; }
+        if(pressed&PSP_CTRL_RIGHT) { if(keyboardCursor<28)++keyboardCursor; }
+        if(pressed&PSP_CTRL_UP) { keyboardCursor-=10; if(keyboardCursor<0)keyboardCursor=0; }
+        if(pressed&PSP_CTRL_DOWN) { keyboardCursor+=10; if(keyboardCursor>28)keyboardCursor=28; }
+        if(pressed&PSP_CTRL_TRIANGLE) {
+            int result=psp_voice_capture_level(&voiceLevel);
+            voiceStatus=(result>=0);
+        }
+        if(pressed&PSP_CTRL_CROSS) {
+            if(keyboardCursor<26 && playerMessageLength<sizeof(playerMessage)-1) {
+                static const char letters[]="AZERTYUIOPQSDFGHJKLMWXCVBN";
+                playerMessage[playerMessageLength++]=letters[keyboardCursor];
+                playerMessage[playerMessageLength]='\\0';
+            } else if(keyboardCursor==26 && playerMessageLength<sizeof(playerMessage)-1) {
+                playerMessage[playerMessageLength++]=' ';
+                playerMessage[playerMessageLength]='\\0';
+            } else if(keyboardCursor==27 && playerMessageLength>0) {
+                playerMessage[--playerMessageLength]='\\0';
+            } else if(keyboardCursor==28 && playerMessageLength>0) {
+                ai_player_message(&aiGame,playerMessage);
+                playerMessageLength=0;playerMessage[0]='\\0';scene=SCENE_MEETING;
+            }
+        }
     } else if (scene == SCENE_END) {
         if (pressed & PSP_CTRL_CROSS)
             initGame();
@@ -1008,6 +1083,7 @@ int main(void)
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
     sceGuInit();
+    psp_voice_init();
     loadMainMenuTexture();
     loadTheSkeldTexture();
     sceGuStart(GU_DIRECT, guList);
@@ -1090,6 +1166,9 @@ int main(void)
             case SCENE_MEETING:
                 drawMeeting();
                 break;
+            case SCENE_KEYBOARD:
+                drawKeyboard();
+                break;
             case SCENE_END:
                 drawEnd();
                 break;
@@ -1102,6 +1181,7 @@ int main(void)
         sceGuSwapBuffers();
     }
 
+    psp_voice_shutdown();
     sceGuTerm();
     sceKernelExitGame();
     return 0;
