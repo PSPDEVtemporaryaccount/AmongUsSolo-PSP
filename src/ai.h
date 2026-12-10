@@ -33,6 +33,7 @@ void ai_force_meeting(AiGame*);
 void ai_report_body(AiGame*,int);
 void ai_human_kill_bot(AiGame*,int);
 void ai_player_vote(AiGame*,int);
+void ai_player_message(AiGame*,const char*);
 void ai_step(AiGame*);
 const char *ai_room_name(int);
 const char *ai_phase_name(AiPhase);
