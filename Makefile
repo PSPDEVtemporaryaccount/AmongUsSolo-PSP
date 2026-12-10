@@ -1,13 +1,13 @@
 
 TARGET = AmongUsSolo
-OBJS = main.o src/ai.o
+OBJS = main.o src/ai.o src/voice_engine.o
 
 INCDIR = ./src
 CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
-LIBS = -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspkernel -lpng -lz -lm
+LIBS = -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspaudio -lpspkernel -lpng -lz -lm
 
 BUILD_PRX = 1
 EXTRA_TARGETS = EBOOT.PBP
