@@ -123,6 +123,11 @@ static void add_chat(AiGame *g, int speaker, int kind, const char *message) {
     m->kind = kind;
     snprintf(m->text, sizeof(m->text), "%s", message);
 }
+
+void ai_player_message(AiGame *g, const char *message) {
+    if (!g || !message || !message[0] || !g->human_alive || g->phase != AI_DISCUSSION) return;
+    add_chat(g, g->bot_count, 0, message);
+}
 static int entity_alive(const AiGame *g,int index){if(index==g->bot_count)return g->human_alive;return index>=0&&index<g->bot_count&&g->bots[index].alive;}
 static const char *entity_name(const AiGame *g,int index){if(index==g->bot_count)return "Joueur";return(index>=0&&index<g->bot_count)?g->bots[index].name:"Inconnu";}
 static int alive_count(const AiGame *g,AiRole role){int i,n=0;for(i=0;i<g->bot_count;i++)if(g->bots[i].alive&&g->bots[i].role==role)++n;if(g->human_alive&&g->human_role==role)++n;return n;}
