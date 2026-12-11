@@ -23,7 +23,7 @@ typedef struct {
  AiBot bots[AI_BOT_COUNT]; int bot_count,human_alive,human_room; AiRole human_role;
  AiLearning learning; int learning_dirty; AiPhase phase; int tick,impostor_index,total_tasks,completed_tasks,bodies,body_room,body_victim,reporter,meeting_timer;
  int votes[AI_ENTITY_COUNT],ejected,winner,impostor_cooldown,emergency_meeting_used,chat_count,public_target,public_speaker,public_claim_tick;
- AiMessage chat[AI_MAX_CHAT_MESSAGES]; char event[128];
+ AiMessage chat[AI_MAX_CHAT_MESSAGES]; char last_player_message[112]; int player_message_count,player_message_replies; char event[128];
 } AiGame;
 void ai_learning_init(AiLearning*);
 void ai_init(AiGame*,const AiLearning*);
