@@ -67,28 +67,28 @@ static int task_type_for_room(int room) {
    Sentences are assembled from current memories and meeting context, not selected
    as complete canned dialogue lines. */
 typedef struct {
-    const char *opening[3];
-    const char *uncertain[3];
-    const char *agree[3];
+    const char *opening[5];
+    const char *uncertain[5];
+    const char *agree[5];
     int confidence;
 } AiVoice;
 
 static const AiVoice voices[5] = {
-    {{"Euh,", "De mon côté,", "Si je peux ajouter quelque chose,"},
-     {"je préfère rester prudent", "je n'ai pas assez d'éléments", "je peux me tromper"},
-     {"ça mérite qu'on vérifie", "je suis assez d'accord", "gardons ça en tête"}, 38},
-    {{"Franchement,", "Bon,", "Écoutez,"},
-     {"ça me paraît suspect", "je ne suis pas convaincu", "il faut éclaircir ça"},
-     {"ça se tient", "je confirme ce point", "il faut creuser cette piste"}, 72},
-    {{"Attendez,", "Alors,", "Pour ma part,"},
-     {"je n'ai pas tout suivi", "je voudrais entendre les autres", "il manque peut-être un détail"},
-     {"je vois ce que tu veux dire", "c'est possible", "on devrait comparer nos versions"}, 48},
-    {{"En regardant les faits,", "Logiquement,", "Si on remet les événements dans l'ordre,"},
-     {"les informations sont incomplètes", "ce détail ne suffit pas", "il faut recouper les horaires"},
-     {"cette piste est cohérente", "ce témoignage est utile", "la chronologie compte"}, 66},
-    {{"Mouais,", "Je demande à voir,", "Je reste méfiant :" },
-     {"ce récit ne me convainc pas", "il y a une incohérence", "je veux une autre explication"},
-     {"ça demande confirmation", "je garde un doute", "ne concluons pas trop vite"}, 58}
+    {{"Euh,", "De mon côté,", "Si je peux ajouter quelque chose,", "Attendez,", "J'ai surtout remarqué que"},
+     {"je préfère rester prudent", "je n'ai pas assez d'éléments", "je peux me tromper", "je ne suis pas certain", "il me manque une partie de l'histoire"},
+     {"ça mérite qu'on vérifie", "je suis assez d'accord", "gardons ça en tête", "ce détail compte aussi", "on devrait recouper ça"}, 38},
+    {{"Franchement,", "Bon,", "Écoutez,", "Je vais être direct,", "Honnêtement,"},
+     {"ça me paraît suspect", "je ne suis pas convaincu", "il faut éclaircir ça", "cette version me semble fragile", "je trouve ça assez étrange"},
+     {"ça se tient", "je confirme ce point", "il faut creuser cette piste", "ça renforce mon doute", "je suis prêt à suivre cette piste"}, 72},
+    {{"Attendez,", "Alors,", "Pour ma part,", "J'ajoute un détail,", "De ce que j'ai vu,"},
+     {"je n'ai pas tout suivi", "je voudrais entendre les autres", "il manque peut-être un détail", "je ne veux pas tirer de conclusion", "je ne suis pas sûr d'avoir compris"},
+     {"je vois ce que tu veux dire", "c'est possible", "on devrait comparer nos versions", "ça mérite une vérification", "je retiens cette information"}, 48},
+    {{"En regardant les faits,", "Logiquement,", "Si on remet les événements dans l'ordre,", "D'après mes observations,", "En recoupant les déplacements,"},
+     {"les informations sont incomplètes", "ce détail ne suffit pas", "il faut recouper les horaires", "la chronologie reste floue", "il manque une preuve concrète"},
+     {"cette piste est cohérente", "ce témoignage est utile", "la chronologie compte", "les déplacements vont dans ce sens", "c'est un élément vérifiable"}, 66},
+    {{"Mouais,", "Je demande à voir,", "Je reste méfiant :", "Je ne suis pas convaincu,", "Il y a quand même un problème :"},
+     {"ce récit ne me convainc pas", "il y a une incohérence", "je veux une autre explication", "je garde des réserves", "je préfère attendre une preuve"},
+     {"ça demande confirmation", "je garde un doute", "ne concluons pas trop vite", "je veux comparer les témoignages", "ça peut aussi être une coïncidence"}, 58}
 };
 
 const char *ai_room_name(int room) {
@@ -126,6 +126,8 @@ static void add_chat(AiGame *g, int speaker, int kind, const char *message) {
 
 void ai_player_message(AiGame *g, const char *message) {
     if (!g || !message || !message[0] || !g->human_alive || g->phase != AI_DISCUSSION) return;
+    snprintf(g->last_player_message, sizeof(g->last_player_message), "%s", message);
+    ++g->player_message_count;
     add_chat(g, g->bot_count, 0, message);
 }
 static int entity_alive(const AiGame *g,int index){if(index==g->bot_count)return g->human_alive;return index>=0&&index<g->bot_count&&g->bots[index].alive;}
@@ -341,8 +343,23 @@ static int find_body_room_suspect(const AiGame *g, const AiBot *speaker) {
     return best;
 }
 
-/* Compose a line from the bot's personality, its own sightings and what was
-   actually said in this meeting. No bot receives the secret impostor index. */
+static int contains_word_ci(const char *text, const char *word) {
+    int i,j;
+    if(!text || !word || !word[0]) return 0;
+    for(i=0;text[i];i++) {
+        for(j=0;word[j] && text[i+j];j++) {
+            char a=text[i+j], b=word[j];
+            if(a>='A'&&a<='Z') a=(char)(a-'A'+'a');
+            if(b>='A'&&b<='Z') b=(char)(b-'A'+'a');
+            if(a!=b) break;
+        }
+        if(!word[j]) return 1;
+    }
+    return 0;
+}
+
+/* Each reply is based on this bot's own evidence, personality and the latest
+   player contribution. Bots never receive the hidden impostor identity. */
 static void discussion_line(AiGame *g, int turn) {
     int order[AI_BOT_COUNT], count=0, i, speaker, target=-1;
     int age=0, strength=0;
@@ -352,19 +369,78 @@ static void discussion_line(AiGame *g, int turn) {
     for(i=0;i<g->bot_count;i++)
         if(g->bots[i].alive && i!=g->reporter) order[count++]=i;
     if(count==0) return;
-    speaker=order[turn%count];
+    speaker=order[(turn+(g->reporter>=0?g->reporter:0))%count];
     b=&g->bots[speaker];
     voice=&voices[b->personality];
+
+    /* A bot answers a fresh player message once, using its own temperament. */
+    if(g->player_message_replies<g->player_message_count) {
+        const char *reply;
+        ++g->player_message_replies;
+        if(contains_word_ci(g->last_player_message,"suspect") ||
+           contains_word_ci(g->last_player_message,"imposteur") ||
+           contains_word_ci(g->last_player_message,"accuse") ||
+           contains_word_ci(g->last_player_message,"coupable")) {
+            if(b->personality==1 || b->personality==4)
+                reply="je veux savoir sur quel indice tu te bases avant de suivre cette accusation.";
+            else if(b->personality==3)
+                reply="il faut vérifier cette accusation avec les déplacements observés.";
+            else
+                reply="qui d'autre peut confirmer ce que tu avances ?";
+        } else if(contains_word_ci(g->last_player_message,"où") ||
+                  contains_word_ci(g->last_player_message,"ou ") ||
+                  contains_word_ci(g->last_player_message,"preuve") ||
+                  contains_word_ci(g->last_player_message,"quand")) {
+            if(b->personality==3)
+                reply="je peux comparer les lieux et les horaires avec mes observations.";
+            else if(b->personality==1)
+                reply="bonne question, quelqu'un doit donner un détail vérifiable.";
+            else
+                reply="je n'ai pas toute la réponse, mais il faut confronter nos souvenirs.";
+        } else if(contains_word_ci(g->last_player_message,"innocent") ||
+                  contains_word_ci(g->last_player_message,"pas moi") ||
+                  contains_word_ci(g->last_player_message,"j'étais") ||
+                  contains_word_ci(g->last_player_message,"jetais")) {
+            if(b->personality==4)
+                reply="tout le monde peut se défendre ; il nous faut quelque chose de concret.";
+            else if(b->personality==3)
+                reply="ton alibi doit correspondre aux déplacements que nous avons vus.";
+            else
+                reply="d'accord, mais quelqu'un peut-il confirmer ton trajet ?";
+        } else {
+            if(b->personality==1)
+                reply="je t'ai entendu, mais je veux un fait précis avant de changer d'avis.";
+            else if(b->personality==2)
+                reply="ça ajoute un élément à la discussion ; voyons si les autres l'ont aussi remarqué.";
+            else if(b->personality==3)
+                reply="je vais comparer ça avec les lieux et les horaires que j'ai notés.";
+            else
+                reply="je prends en compte ce que tu dis, mais je veux recouper les versions.";
+        }
+        if(b->role==AI_IMPOSTOR && b->personality==4)
+            snprintf(line,sizeof(line),"%s je comprends ton point, mais ne nous emballons pas sans preuve.",voice->opening[random_range(b,5)]);
+        else
+            snprintf(line,sizeof(line),"%s %s",voice->opening[random_range(b,5)],reply);
+        add_chat(g,speaker,0,line);
+        return;
+    }
 
     /* First priority: a recent personal sighting close to the reported body. */
     target=find_body_room_suspect(g,b);
     if(target>=0) {
         age=g->tick-b->last_seen_tick[target];
         strength=(age<=16)?24:14;
-        snprintf(line,sizeof(line),"%s %s %s %s il y a %d tours.",
-                 voice->opening[random_range(b,3)],entity_name(g,target),
-                 (random_range(b,2)==0)?"était dans":"a été aperçu dans",
-                 ai_room_name(b->last_seen_room[target]),age);
+        switch(random_range(b,3)) {
+            case 0: snprintf(line,sizeof(line),"%s j'ai vu %s près de %s il y a %d tours.",
+                     voice->opening[random_range(b,5)],entity_name(g,target),
+                     ai_room_name(b->last_seen_room[target]),age); break;
+            case 1: snprintf(line,sizeof(line),"%s le dernier passage que j'ai noté : %s, vers %s.",
+                     voice->opening[random_range(b,5)],entity_name(g,target),
+                     ai_room_name(b->last_seen_room[target])); break;
+            default: snprintf(line,sizeof(line),"%s %s se trouvait dans %s peu avant le signalement.",
+                     voice->opening[random_range(b,5)],entity_name(g,target),
+                     ai_room_name(b->last_seen_room[target])); break;
+        }
         publish_claim(g,speaker,target,strength);
     } else if(g->public_target>=0 && g->public_target!=speaker &&
               entity_alive(g,g->public_target) &&
@@ -373,15 +449,14 @@ static void discussion_line(AiGame *g, int turn) {
         target=g->public_target;
         if(b->suspicion[target]>=35) {
             snprintf(line,sizeof(line),"%s %s, je garde %s dans ma liste : son passage reste à éclaircir.",
-                     voice->opening[random_range(b,3)],
-                     voice->agree[random_range(b,3)],entity_name(g,target));
+                     voice->opening[random_range(b,5)],
+                     voice->agree[random_range(b,5)],entity_name(g,target));
             publish_claim(g,speaker,target,8);
         } else {
             snprintf(line,sizeof(line),"%s %s, mais je voudrais un autre témoignage avant de conclure.",
-                     voice->opening[random_range(b,3)],voice->uncertain[random_range(b,3)]);
+                     voice->opening[random_range(b,5)],voice->uncertain[random_range(b,5)]);
         }
     } else {
-        /* Find the freshest person this bot remembers seeing. */
         int freshest=-1, freshest_age=9999;
         for(i=0;i<=g->bot_count;i++) {
             int seen_age;
@@ -389,25 +464,40 @@ static void discussion_line(AiGame *g, int turn) {
             seen_age=g->tick-b->last_seen_tick[i];
             if(seen_age>=0 && seen_age<freshest_age) { freshest=i; freshest_age=seen_age; }
         }
-        if(freshest>=0 && random_range(b,100)<62) {
-            snprintf(line,sizeof(line),"%s j'ai croisé %s vers %s, il y a %d tours. Je ne sais pas ce qu'il faisait.",
-                     voice->opening[random_range(b,3)],entity_name(g,freshest),
-                     ai_room_name(b->last_seen_room[freshest]),freshest_age);
+        if(freshest>=0 && random_range(b,100)<72) {
+            switch(random_range(b,4)) {
+                case 0: snprintf(line,sizeof(line),"%s j'ai croisé %s dans %s il y a %d tours, sans voir ce qu'il faisait.",
+                         voice->opening[random_range(b,5)],entity_name(g,freshest),
+                         ai_room_name(b->last_seen_room[freshest]),freshest_age); break;
+                case 1: snprintf(line,sizeof(line),"%s mon dernier souvenir : %s était vers %s.",
+                         voice->opening[random_range(b,5)],entity_name(g,freshest),
+                         ai_room_name(b->last_seen_room[freshest])); break;
+                case 2: snprintf(line,sizeof(line),"%s quelqu'un a-t-il recroisé %s depuis %s ?",
+                         voice->opening[random_range(b,5)],entity_name(g,freshest),
+                         ai_room_name(b->last_seen_room[freshest])); break;
+                default: snprintf(line,sizeof(line),"%s je peux seulement confirmer avoir vu %s il y a %d tours.",
+                         voice->opening[random_range(b,5)],entity_name(g,freshest),freshest_age); break;
+            }
         } else {
-            snprintf(line,sizeof(line),"%s %s. J'étais en %s au dernier déplacement ; quelqu'un a-t-il vu autre chose ?",
-                     voice->opening[random_range(b,3)],
-                     voice->uncertain[random_range(b,3)],ai_room_name(b->room));
+            switch(random_range(b,4)) {
+                case 0: snprintf(line,sizeof(line),"%s j'étais en %s au dernier déplacement. Qui peut confirmer son trajet ?",
+                         voice->opening[random_range(b,5)],ai_room_name(b->room)); break;
+                case 1: snprintf(line,sizeof(line),"%s je n'ai pas vu le signalement, je préfère écouter les autres avant de voter.",
+                         voice->opening[random_range(b,5)]); break;
+                case 2: snprintf(line,sizeof(line),"%s on a parlé des soupçons, mais pas encore des tâches terminées.",
+                         voice->opening[random_range(b,5)]); break;
+                default: snprintf(line,sizeof(line),"%s il nous faut des horaires précis, pas seulement des impressions.",
+                         voice->opening[random_range(b,5)]); break;
+            }
         }
     }
 
-    /* An impostor may bluff, but only about the public discussion, not hidden facts. */
     if(b->role==AI_IMPOSTOR && g->public_target==speaker) {
-        snprintf(line,sizeof(line),"%s vous m'accusez, mais ce témoignage ne prouve rien. Où étais-tu exactement ?",
-                 voice->opening[random_range(b,3)]);
+        snprintf(line,sizeof(line),"%s cette accusation ne prouve rien. Quelqu'un peut confirmer cette version ?",
+                 voice->opening[random_range(b,5)]);
     }
     add_chat(g,speaker,0,line);
 }
-
 static void discuss_and_vote(AiGame *g) {
     int i,j,best=-1,best_score=-999;
     ++g->meeting_timer;
