@@ -15,6 +15,11 @@ jobs:
       - name: Get source code
         uses: actions/checkout@v4
 
+      - name: Test OTA journal format
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic tests/test_ota_journal.c src/ota_journal.c -o /tmp/test_ota_journal
+          /tmp/test_ota_journal
+
       - name: Compile PSP game
         run: make
 
