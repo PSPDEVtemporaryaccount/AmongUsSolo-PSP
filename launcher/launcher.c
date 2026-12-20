@@ -105,7 +105,7 @@ static int store_state(OtaState *state)
 static int launch_slot(unsigned slot)
 {
     char path[160];
-    SceKernelLoadExecVSHParam param;
+    SceKernelLoadExecParam param;
     int n = snprintf(path, sizeof(path),
         ROOT "/slot-%c/EBOOT.PBP", slot == SLOT_A ? 'a' : 'b');
     if (n <= 0 || n >= (int)sizeof(path)) return -1;
@@ -113,7 +113,6 @@ static int launch_slot(unsigned slot)
     param.size = sizeof(param);
     param.args = (SceSize)(strlen(path) + 1);
     param.argp = path;
-    param.key = "game";
     return sceKernelLoadExec(path, &param);
 }
 
