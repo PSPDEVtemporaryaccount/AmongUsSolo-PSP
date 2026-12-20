@@ -280,45 +280,43 @@ static void drawOval(float x, float y, float w, float h,
 }
 
 /*
- * Equipier reconstruit en formes vectorielles :
- * sac a dos, combinaison bombée, deux jambes mobiles et visiere en relief.
- * Aucun PNG/GIF de skin n'est utilise par ce moteur.
+ * Personnage Among Us redessine : silhouette compacte, deux jambes,
+ * sac lateral et grande visiere. Le joystick et les coordonnees restent inchanges.
  */
 static void drawCrewmatePose(float x, float y, unsigned int color,
                              int phase, int moving)
 {
-    static const signed char gait[8] = {0, 1, 3, 2, 0, -1, -3, -2};
+    static const signed char gait[8] = {0, 1, 2, 1, 0, -1, -2, -1};
     int step = moving ? gait[(phase >> 1) & 7] : 0;
-    float bob = moving ? (float)((phase & 7) < 4 ? 1 : 0) : 0.0f;
-    float bodyY = y - bob;
+    float bob = moving && ((phase & 7) >= 4) ? 1.0f : 0.0f;
+    float top = y - bob;
 
-    /* Ombre au sol et sac a dos. */
-    drawOval(x + 3, y + 32, 29, 7, RGB(8,13,22));
-    drawOval(x - 1, bodyY + 15, 11, 19, RGB(18,35,48));
-    drawOval(x + 1, bodyY + 16, 8, 16, color);
+    /* Ombre. */
+    drawOval(x + 4, y + 34, 30, 5, RGB(8,13,22));
 
-    /* Jambes separees, avec une vraie alternance de marche. */
-    drawOval(x + 5.0f - (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
-    drawOval(x + 6.0f - (float)step, bodyY + 28, 9, 10, color);
-    drawOval(x + 19.0f + (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
-    drawOval(x + 20.0f + (float)step, bodyY + 28, 9, 10, color);
+    /* Sac a dos, place derriere le corps et visible sur le cote gauche. */
+    drawOval(x - 1, top + 14, 12, 21, RGB(12,25,36));
+    drawOval(x + 1, top + 16, 9, 17, color);
 
-    /* Bras cote gauche. */
-    drawOval(x + 1, bodyY + 15 + (float)(step * 0.25f),
-             9, 17, RGB(18,35,48));
-    drawOval(x + 2, bodyY + 16 + (float)(step * 0.25f),
-             7, 14, color);
+    /* Jambes courtes et bien separees, sous la combinaison. */
+    drawOval(x + 6.0f - step, top + 27, 11, 12, RGB(12,25,36));
+    drawOval(x + 7.0f - step, top + 28, 9, 10, color);
+    drawOval(x + 20.0f + step, top + 27, 11, 12, RGB(12,25,36));
+    drawOval(x + 21.0f + step, top + 28, 9, 10, color);
 
-    /* Corps arrondi avec contour sombre. */
-    drawOval(x + 5, bodyY + 5, 27, 29, RGB(12,27,39));
-    drawOval(x + 7, bodyY + 7, 23, 26, color);
-    drawOval(x + 10, bodyY + 3, 18, 15, color);
+    /* Silhouette principale : un seul volume arrondi, pas de tete separee. */
+    drawOval(x + 4, top + 3, 29, 30, RGB(10,22,32));
+    drawOval(x + 6, top + 4, 25, 27, color);
 
-    /* Visiere bombée, contour, reflet et lueur. */
-    drawOval(x + 14, bodyY + 9, 22, 14, RGB(10,31,47));
-    drawOval(x + 15, bodyY + 10, 19, 11, RGB(105,190,218));
-    drawOval(x + 17, bodyY + 11, 13, 5, RGB(190,235,247));
-    drawOval(x + 29, bodyY + 14, 3, 2, RGB(225,249,255));
+    /* Epaule droite et bras integre a la silhouette. */
+    drawOval(x + 25, top + 17, 8, 13, RGB(10,22,32));
+    drawOval(x + 26, top + 18, 6, 10, color);
+
+    /* Visiere large, horizontale, avec contour et reflets. */
+    drawOval(x + 13, top + 10, 23, 15, RGB(8,27,42));
+    drawOval(x + 14, top + 11, 20, 12, RGB(91,169,199));
+    drawOval(x + 16, top + 12, 14, 5, RGB(190,232,247));
+    drawOval(x + 29, top + 16, 3, 2, RGB(235,250,255));
 }
 
 static void drawCrewmate(float x, float y, unsigned int color)
