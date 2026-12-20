@@ -1,6 +1,6 @@
 
 TARGET = AmongUsSolo
-OBJS = main.o src/ai.o src/voice_engine.o
+OBJS = main.o src/ai.o src/voice_engine.o src/ota_boot.o
 
 INCDIR = ./src
 CFLAGS = -O2 -G0 -Wall
