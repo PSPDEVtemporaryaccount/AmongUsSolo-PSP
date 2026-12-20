@@ -31,7 +31,7 @@ jobs:
           cp Assets/Pictures/1_20261110_004844_0000.png "$ROOT/Assets/Pictures/"
           cp Assets/Pictures/ic_TheSkeldMap.png "$ROOT/Assets/Pictures/"
           cp Assets/Pictures/InShot_20261213_013948218.png "$ROOT/Assets/Pictures/"
-          cd package && zip -r ../AmongUsSolo-PSP-0.6.0-A-B-Install.zip PSP
+          python3 -c 'import os, zipfile; root="package"; out="AmongUsSolo-PSP-0.6.0-A-B-Install.zip"; z=zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED); [(z.write(os.path.join(dp,f),os.path.relpath(os.path.join(dp,f),root))) for dp,_,fs in os.walk(root) for f in fs]; z.close()'
 
       - name: Upload PSP first-install package
         uses: actions/upload-artifact@v4
