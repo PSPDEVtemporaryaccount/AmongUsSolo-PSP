@@ -24,11 +24,13 @@ jobs:
         run: |
           set -eu
           ROOT=package/PSP/GAME/AmongUsSolo-PSP
-          mkdir -p "$ROOT/slot-a" "$ROOT/slot-b" "$ROOT/data" "$ROOT/Assets/Pictures"
+          mkdir -p "$ROOT/slot-a" "$ROOT/slot-b" "$ROOT/data/art"
           cp launcher/EBOOT.PBP "$ROOT/EBOOT.PBP"
           cp EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
           cp EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
-          cp -R Assets/Pictures/. "$ROOT/Assets/Pictures/"
+          cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
+          cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
+          cp "Assets/Pictures/ic_TheSkeldMap.png" "$ROOT/data/art/"
 
       - name: Upload package tree for archiving
         uses: actions/upload-artifact@v4
