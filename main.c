@@ -552,9 +552,9 @@ static unsigned int *loadPngFromPaths(const char **paths, int count)
 static void loadMainMenuTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/1_20261110_004844_0000.png",
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/1_20261110_004844_0000.png",
-        "Assets/Pictures/1_20261110_004844_0000.png"
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/1_20261110_004844_0000.png",
+        "data/art/1_20261110_004844_0000.png"
     };
     mainMenuTexture = loadPngFromPaths(paths, 3);
     mainMenuTextureLoaded = (mainMenuTexture != NULL);
@@ -563,9 +563,9 @@ static void loadMainMenuTexture(void)
 static void loadSplashTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/InShot_20261213_013948218.png",
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/InShot_20261213_013948218.png",
-        "Assets/Pictures/InShot_20261213_013948218.png"
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/InShot_20261213_013948218.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/InShot_20261213_013948218.png",
+        "data/art/InShot_20261213_013948218.png"
     };
     splashTexture = loadPngFromPaths(paths, 3);
 }
@@ -573,9 +573,9 @@ static void loadSplashTexture(void)
 static void loadTheSkeldTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/ic_TheSkeldMap.png",
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/ic_TheSkeldMap.png",
-        "Assets/Pictures/ic_TheSkeldMap.png"
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/ic_TheSkeldMap.png",
+        "data/art/ic_TheSkeldMap.png"
     };
     theSkeldTexture = loadPngFromPaths(paths, 3);
     theSkeldTextureLoaded = (theSkeldTexture != NULL);
