@@ -15,17 +15,30 @@ jobs:
       - name: Get source code
         uses: actions/checkout@v4
 
-      - name: Compile PSP game
+      - name: Compile PSP game slot
         run: make
 
-      - name: Prepare PSP installation package
+      - name: Compile stable A/B launcher
+        run: make -C launcher
+
+      - name: Prepare first-install A/B package
         run: |
-          mkdir -p package/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures
-          cp EBOOT.PBP package/PSP/GAME/AmongUsSolo-PSP/EBOOT.PBP
-          cp Assets/Pictures/1_20261110_004844_0000.png package/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/
-          cp Assets/Pictures/ic_TheSkeldMap.png package/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/
-          cp Assets/Pictures/InShot_20261213_013948218.png package/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/
-          cd package && zip -r ../AmongUsSolo-PSP-0.6.0.zip PSP
+          ROOT=package/PSP/GAME/AmongUsSolo-PSP
+          mkdir -p "$ROOT/slot-a" "$ROOT/slot-b" "$ROOT/data" "$ROOT/Assets/Pictures"
+          cp launcher/EBOOT.PBP "$ROOT/EBOOT.PBP"
+          cp EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
+          cp EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
+          cp Assets/Pictures/1_20261110_004844_0000.png "$ROOT/Assets/Pictures/"
+          cp Assets/Pictures/ic_TheSkeldMap.png "$ROOT/Assets/Pictures/"
+          cp Assets/Pictures/InShot_20261213_013948218.png "$ROOT/Assets/Pictures/"
+          cd package && zip -r ../AmongUsSolo-PSP-0.6.0-A-B-Install.zip PSP
+
+      - name: Upload PSP first-install package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsSolo-0.6.0-A-B-bootstrap
+          path: AmongUsSolo-PSP-0.6.0-A-B-Install.zip
+          if-no-files-found: error
 
       - name: Upload PSP build and installation package
         uses: actions/upload-artifact@v4
