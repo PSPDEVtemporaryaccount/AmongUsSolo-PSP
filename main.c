@@ -15,6 +15,7 @@
 #include <pspiofilemgr.h>
 #include "ai.h"
 #include "voice_engine.h"
+#include "ota_boot.h"
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -1171,6 +1172,11 @@ int main(void)
 
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
+
+    /* The stable launcher keeps the previous slot until this screen and the
+       renderer have initialized successfully. A failed trial is rolled back
+       by the launcher on the next start. */
+    (void)ota_boot_mark_healthy();
 
     sceCtrlReadBufferPositive(&pad, 1);
     oldButtons = pad.Buttons;
