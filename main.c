@@ -56,7 +56,9 @@ enum {
     SCENE_TASK,
     SCENE_MEETING,
     SCENE_END,
-    SCENE_KEYBOARD
+    SCENE_KEYBOARD,
+    SCENE_QUICKCHAT,
+    SCENE_SPLASH
 };
 
 enum {
@@ -71,7 +73,9 @@ enum {
     TASK_VENT
 };
 
-static int scene = SCENE_MENU;
+static int scene = SCENE_SPLASH;
+static int splashFrames = 0;
+static int quickChatCursor = 0;
 static int role = ROLE_CREWMATE;
 static int selectedMenu = 0;
 static int skin = 1; /* Rouge est le personnage de base. */
@@ -419,6 +423,7 @@ typedef struct {
 
 static unsigned int *mainMenuTexture = NULL;
 static unsigned int *theSkeldTexture = NULL;
+static unsigned int *splashTexture = NULL;
 static int mainMenuTextureLoaded = 0;
 static int theSkeldTextureLoaded = 0;
 
@@ -554,6 +559,16 @@ static void loadMainMenuTexture(void)
     mainMenuTextureLoaded = (mainMenuTexture != NULL);
 }
 
+static void loadSplashTexture(void)
+{
+    static const char *paths[] = {
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/InShot_20261213_013948218.png",
+        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/InShot_20261213_013948218.png",
+        "Assets/Pictures/InShot_20261213_013948218.png"
+    };
+    splashTexture = loadPngFromPaths(paths, 3);
+}
+
 static void loadTheSkeldTexture(void)
 {
     static const char *paths[] = {
@@ -586,6 +601,17 @@ static void drawTexture(unsigned int *texture)
         GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
         GU_TRANSFORM_2D, 4, NULL, v);
     sceGuDisable(GU_TEXTURE_2D);
+}
+
+static void drawSplash(void)
+{
+    if (splashTexture) drawTexture(splashTexture);
+    else rect(0, 0, SW, SH, RGB(7,12,24));
+    rect(0, 224, SW, 48, RGB(5,9,18));
+    drawCentered(232, "AMONG US PSP", RGB(245,250,255), 2);
+    drawCentered(255, "CHARGEMENT...", RGB(100,225,230), 1);
+    rect(120, 218, 240, 3, RGB(45,65,75));
+    rect(120, 218, (float)((splashFrames % 181) * 240 / 180), 3, RGB(65,225,205));
 }
 
 static void drawMainMenuArtwork(void)
@@ -816,7 +842,34 @@ static void drawMeeting(void)
         else snprintf(target,sizeof(target),"JOUEUR");
         drawText(28,218,"CIBLE:",RGB(255,255,255),1);drawText(78,218,target,RGB(70,220,255),1);
         drawText(28,236,"HAUT BAS CHOISIR  X VOTER",RGB(255,255,255),1);
-    }else drawCentered(236,"TRIANGLE : OUVRIR LE CLAVIER",RGB(220,220,230),1);
+    }else drawCentered(236,"TRIANGLE : CHAT RAPIDE  CARRE : CLAVIER",RGB(220,220,230),1);
+}
+
+static const char *quickChatMessages[] = {
+    "JE SUIS A CAFETERIA",
+    "J AI VU UN JOUEUR",
+    "JE N AI RIEN VU",
+    "QUI ETAIT AUX ARMES ?",
+    "JE PENSE QUE C EST SUS",
+    "JE PEUX CONFIRMER",
+    "JE NE SAIS PAS",
+    "PASSER"
+};
+
+static void drawQuickChat(void)
+{
+    int i;
+    rect(0, 0, SW, SH, RGB(14,22,34));
+    drawCentered(12, "CHAT RAPIDE", RGB(245,250,255), 2);
+    drawText(22, 38, "CHOISIS UNE REPONSE A ENVOYER", RGB(135,220,220), 1);
+    for (i = 0; i < 8; ++i) {
+        int y = 60 + i * 23;
+        unsigned int bg = i == quickChatCursor ? RGB(65,190,175) : RGB(36,55,70);
+        unsigned int fg = i == quickChatCursor ? RGB(8,24,30) : RGB(230,240,245);
+        rect(18, (float)y, 444, 19, bg);
+        drawText(28, y + 6, quickChatMessages[i], fg, 1);
+    }
+    drawText(22, 252, "FLECHES : CHOISIR   X : ENVOYER   O : RETOUR", RGB(220,230,240), 1);
 }
 
 static void drawKeyboard(void)
@@ -1024,13 +1077,23 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CIRCLE)
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
-        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
+        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { quickChatCursor=0; scene=SCENE_QUICKCHAT; }
+        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_SQUARE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
         if(aiGame.phase==AI_VOTING){
             if(pressed&PSP_CTRL_UP){selectedVote=(selectedVote+botCount)%(botCount+1);}
             if(pressed&PSP_CTRL_DOWN){selectedVote=(selectedVote+1)%(botCount+1);}
             if(pressed&PSP_CTRL_CROSS)ai_player_vote(&aiGame,selectedVote);
         }
         if(pressed&PSP_CTRL_CIRCLE&&aiGame.phase==AI_PLAYING)scene=SCENE_GAME;
+    } else if (scene == SCENE_QUICKCHAT) {
+        if (pressed & PSP_CTRL_CIRCLE) scene = SCENE_MEETING;
+        if (pressed & PSP_CTRL_UP) quickChatCursor = (quickChatCursor + 7) % 8;
+        if (pressed & PSP_CTRL_DOWN) quickChatCursor = (quickChatCursor + 1) % 8;
+        if (pressed & PSP_CTRL_CROSS) {
+            if (quickChatCursor != 7)
+                ai_player_message(&aiGame, quickChatMessages[quickChatCursor]);
+            scene = SCENE_MEETING;
+        }
     } else if (scene == SCENE_KEYBOARD) {
         if(pressed&PSP_CTRL_CIRCLE) { scene=SCENE_MEETING; }
         if(pressed&PSP_CTRL_LEFT) { if(keyboardCursor>0)--keyboardCursor; }
@@ -1086,6 +1149,7 @@ int main(void)
     psp_voice_init();
     loadMainMenuTexture();
     loadTheSkeldTexture();
+    loadSplashTexture();
     sceGuStart(GU_DIRECT, guList);
 
     sceGuDrawBuffer(GU_PSM_8888, (void *)0, BW);
@@ -1113,6 +1177,7 @@ int main(void)
 
     while (1) {
         ++animationFrame;
+        if (scene == SCENE_SPLASH && ++splashFrames >= 180) scene = SCENE_MENU;
         sceCtrlReadBufferPositive(&pad, 1);
         /* Zone morte pour eviter les mouvements dus au bruit du joystick. */
         analogButtons = 0;
@@ -1145,6 +1210,9 @@ int main(void)
         sceGuDisable(GU_TEXTURE_2D);
 
         switch (scene) {
+            case SCENE_SPLASH:
+                drawSplash();
+                break;
             case SCENE_MENU:
                 drawMenu();
                 break;
@@ -1168,6 +1236,9 @@ int main(void)
                 break;
             case SCENE_KEYBOARD:
                 drawKeyboard();
+                break;
+            case SCENE_QUICKCHAT:
+                drawQuickChat();
                 break;
             case SCENE_END:
                 drawEnd();
