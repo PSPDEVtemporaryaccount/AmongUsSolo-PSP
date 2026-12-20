@@ -40,12 +40,4 @@ jobs:
           path: AmongUsSolo-PSP-0.6.0-A-B-Install.zip
           if-no-files-found: error
 
-      - name: Upload PSP build and installation package
-        uses: actions/upload-artifact@v4
-        with:
-          name: AmongUsSolo-0.6.0-integrated
-          path: |
-            EBOOT.PBP
-            AmongUsSolo-PSP-0.6.0.zip
-          if-no-files-found: error
-          
+
