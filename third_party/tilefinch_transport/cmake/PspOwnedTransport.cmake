@@ -129,7 +129,7 @@ file(MAKE_DIRECTORY "${_transport_prefix}/include")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${_transport_lock}"
     "${_transport_mbedtls_config}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/patches/mbedtls-3.6.6-psp.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_mbedtls_psp_time.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/patches/mbedtls-3.6.6-psp-bnmul.patch"
     "${TILEFINCH_MBEDTLS_CLIENT_SAFETY_PATCH}"
     "${CMAKE_CURRENT_SOURCE_DIR}/patches/curl-8.22.0-psp.patch"
@@ -226,9 +226,7 @@ ExternalProject_Add(tilefinch_psp_mbedtls
     PATCH_COMMAND
         "${CMAKE_COMMAND}"
         "-DPATCH_SOURCE_DIR=<SOURCE_DIR>"
-        "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/patches/mbedtls-3.6.6-psp.patch"
-        "-DPATCH_EXECUTABLE=${PATCH_EXECUTABLE}"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_patch.cmake"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_mbedtls_psp_time.cmake"
         COMMAND
         "${CMAKE_COMMAND}"
         "-DPATCH_SOURCE_DIR=<SOURCE_DIR>"
