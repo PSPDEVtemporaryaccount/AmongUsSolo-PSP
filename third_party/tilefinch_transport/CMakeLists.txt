@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(AmongUsPSPTransport C)
 
 include(ExternalProject)
-find_program(PATCH_EXECUTABLE patch REQUIRED)
+find_program(PATCH_EXECUTABLE git REQUIRED)
 
 set(PSP ON CACHE BOOL "Build the owned transport for PSP" FORCE)
 set(TILEFINCH_PSP_HTTP2 OFF CACHE BOOL "Use HTTP/1.1 only for this small updater" FORCE)
