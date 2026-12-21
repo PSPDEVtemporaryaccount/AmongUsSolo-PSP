@@ -1,4 +1,4 @@
-name: Build Among Us Solo PSP
+name: Build Among Us PSP
 
 on:
   workflow_dispatch:
@@ -16,92 +16,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Determine game version
+        shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+
-
-      - name: Compile stable A/B launcher
-        run: make -C launcher
-
-      - name: Prepare first-install A/B package tree
-        run: |
-          set -eu
-          ROOT=package/PSP/GAME/AmongUsSolo-PSP
-          mkdir -p "$ROOT/slot-a" "$ROOT/slot-b" "$ROOT/data/art"
-          cp launcher/EBOOT.PBP "$ROOT/EBOOT.PBP"
-          cp EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
-          cp EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
-          cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
-          cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
-          cp "Assets/Pictures/ic_TheSkeldMap.png" "$ROOT/data/art/"
-
-      - name: Upload package tree for archiving
-        uses: actions/upload-artifact@v4
-        with:
-          name: AmongUs-PSP-package-tree
-          path: package/
-          if-no-files-found: error
-
-  archive:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download package tree
-        uses: actions/download-artifact@v4
-        with:
-          name: AmongUs-PSP-package-tree
-          path: package
-
-      - name: Create install ZIP
-        run: |
-          set -eu
-          cd package
-          zip -r ../AmongUsSolo-PSP-0.6.0-A-B-Install.zip PSP
-
-      - name: Upload install ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: AmongUsSolo-0.6.0-A-B-bootstrap
-          path: AmongUsSolo-PSP-0.6.0-A-B-Install.zip
-          if-no-files-found: error
-
-      - name: Prepare OTA release assets
-        run: |
-          set -eu
-          mkdir -p ota-release
-          cp package/PSP/GAME/AmongUsSolo-PSP/slot-a/EBOOT.PBP ota-release/AmongUsPSP-Game-EBOOT.PBP
-          cd ota-release
-          sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256
-
-      - name: Upload OTA release assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: AmongUsPSP-OTA-release-assets
-          path: ota-release/*
-          if-no-files-found: error
-
-  publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: archive
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download OTA release assets
-        uses: actions/download-artifact@v4
-        with:
-          name: AmongUsPSP-OTA-release-assets
-          path: ota-release
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            ota-release/AmongUsPSP-Game-EBOOT.PBP
-            ota-release/AmongUsPSP-Game-EBOOT.PBP.sha256
-          generate_release_notes: true
-          draft: false
-; then VERSION=0.5.6; fi
+          VERSION="$(echo "$GITHUB_REF_NAME" | sed 's/^v//')"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.6; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Compile PSP game slot
@@ -139,17 +57,17 @@ jobs:
           name: AmongUs-PSP-package-tree
           path: package
 
-      - name: Create install ZIP
+      - name: Create first-install ZIP
         run: |
           set -eu
           cd package
-          zip -r ../AmongUsSolo-PSP-0.6.0-A-B-Install.zip PSP
+          zip -r ../AmongUsPSP-A-B-Install.zip PSP
 
-      - name: Upload install ZIP
+      - name: Upload first-install ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: AmongUsSolo-0.6.0-A-B-bootstrap
-          path: AmongUsSolo-PSP-0.6.0-A-B-Install.zip
+          name: AmongUsPSP-A-B-bootstrap
+          path: AmongUsPSP-A-B-Install.zip
           if-no-files-found: error
 
       - name: Prepare OTA release assets
