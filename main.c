@@ -16,6 +16,7 @@
 #include "ai.h"
 #include "voice_engine.h"
 #include "ota_boot.h"
+#include "ota_update.h"
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -59,7 +60,8 @@ enum {
     SCENE_END,
     SCENE_KEYBOARD,
     SCENE_QUICKCHAT,
-    SCENE_SPLASH
+    SCENE_SPLASH,
+    SCENE_OTA
 };
 
 enum {
@@ -81,6 +83,7 @@ static int role = ROLE_CREWMATE;
 static int selectedMenu = 0;
 static int skin = 1; /* Rouge est le personnage de base. */
 static int speedIndex = 2;
+static int otaProfile = 1;
 
 static int tasksDone = 0;
 static const int tasksTotal = 4;
@@ -682,9 +685,43 @@ static void drawSettings(void)
     drawText(35, 187, "HAUT BAS VITESSE",
              RGB(190,200,220), 1);
 
-    drawCentered(225, "X SAUVER O RETOUR",
-                 RGB(255,255,255), 1);
+    drawCentered(218, "TRIANGLE : MISE A JOUR OTA", RGB(80,225,220), 1);
+    drawCentered(240, "X SAUVER O RETOUR", RGB(255,255,255), 1);
     drawCentered(258, "VERSION 0.5.6", RGB(150,165,190), 1);
+}
+
+static void drawOta(void)
+{
+    char line[64];
+    int status=ota_update_status();
+    rect(0,0,SW,SH,RGB(9,17,31));
+    rect(10,10,460,252,RGB(23,39,55));
+    drawCentered(20,"MISE A JOUR OTA",RGB(255,255,255),2);
+    drawText(28,58,"PROFIL WI-FI PSP",RGB(190,210,225),1);
+    snprintf(line,sizeof(line),"%02d / 10",otaProfile);
+    drawText(300,58,line,RGB(80,225,220),2);
+    drawText(28,93,ota_update_message(),RGB(245,225,160),1);
+    if(ota_update_version()[0]){
+        snprintf(line,sizeof(line),"VERSION DISPONIBLE : %.24s",ota_update_version());
+        drawText(28,120,line,RGB(80,225,220),1);
+    }
+    if(status==OTA_STATUS_DOWNLOADING||status==OTA_STATUS_VERIFYING){
+        int p=ota_update_progress();
+        rect(28,154,424,14,RGB(55,70,85));
+        rect(28,154,(float)(424*p/100),14,RGB(55,220,170));
+        snprintf(line,sizeof(line),"%d%%",p);
+        drawCentered(178,line,RGB(255,255,255),1);
+    }
+    if(status==OTA_STATUS_READY_REBOOT){
+        drawCentered(178,"INSTALLATION TERMINEE",RGB(80,240,150),1);
+        drawCentered(202,"START : REDÉMARRER SUR LA NOUVELLE VERSION",RGB(255,255,255),1);
+    }else if(status==OTA_STATUS_AVAILABLE){
+        drawCentered(178,"X : TELECHARGER ET INSTALLER",RGB(80,240,150),1);
+    }else if(status==OTA_STATUS_IDLE||status==OTA_STATUS_UP_TO_DATE||status==OTA_STATUS_ERROR){
+        drawCentered(178,"X : VERIFIER LES MISES A JOUR",RGB(255,255,255),1);
+    }
+    drawCentered(238,"GAUCHE/DROITE : PROFIL WI-FI",RGB(190,205,220),1);
+    drawCentered(256,"O : RETOUR",RGB(190,205,220),1);
 }
 
 /* -------------------------------------------------- */
@@ -1013,8 +1050,21 @@ static void handleInput(unsigned int buttons,
             speedIndex = (speedIndex + 5) % 6;
         }
 
+        if (pressed & PSP_CTRL_TRIANGLE) scene = SCENE_OTA;
         if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS))
             scene = SCENE_MENU;
+    } else if (scene == SCENE_OTA) {
+        int st=ota_update_status();
+        if(pressed&PSP_CTRL_LEFT){if(otaProfile>1)--otaProfile;}
+        if(pressed&PSP_CTRL_RIGHT){if(otaProfile<10)++otaProfile;}
+        if(pressed&PSP_CTRL_CIRCLE){if(st!=OTA_STATUS_CONNECTING&&st!=OTA_STATUS_CHECKING&&st!=OTA_STATUS_DOWNLOADING&&st!=OTA_STATUS_VERIFYING)scene=SCENE_SETTINGS;}
+        if(pressed&PSP_CTRL_CROSS){
+            if(st==OTA_STATUS_AVAILABLE)ota_update_start_install();
+            else if(st==OTA_STATUS_IDLE||st==OTA_STATUS_UP_TO_DATE||st==OTA_STATUS_ERROR)ota_update_start_check(otaProfile);
+        }
+        if((pressed&PSP_CTRL_START)&&st==OTA_STATUS_READY_REBOOT){
+            if(ota_update_reboot_to_launcher()<0){} 
+        }
     } else if (scene == SCENE_ROLE) {
         if (pressed & PSP_CTRL_CROSS)
             scene = SCENE_GAME;
