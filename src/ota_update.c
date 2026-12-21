@@ -92,7 +92,11 @@ static int json_unsigned_value(const char *begin, const char *end,
     p += strlen(needle);
     while (p < end && (*p == ' ' || *p == '\t')) ++p;
     if (p >= end || *p < '0' || *p > '9') return 0;
-    *value = strtoul(p, NULL, 10);
+    *value = 0;
+    while (p < end && *p >= '0' && *p <= '9') {
+        *value = (*value * 10UL) + (unsigned long)(*p - '0');
+        ++p;
+    }
     return 1;
 }
 
