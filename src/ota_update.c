@@ -44,10 +44,18 @@ typedef struct {
     char location[1024];
 } CurlHeaders;
 
+typedef struct Sha256Tag {
+    uint32_t h[8];
+    uint64_t bits;
+    unsigned char block[64];
+    unsigned used;
+} Sha256;
+
 typedef struct {
     char *data;
     size_t capacity;
     size_t used;
+    CurlHeaders *headers;
 } CurlMemorySink;
 
 typedef struct {
@@ -55,16 +63,10 @@ typedef struct {
     unsigned long expected;
     unsigned long total;
     int failed;
-    int *progress;
-    struct Sha256Tag *unused;
+    volatile int *progress;
+    CurlHeaders *headers;
+    Sha256 *sha;
 } CurlFileSink;
-
-typedef struct Sha256Tag {
-    uint32_t h[8];
-    uint64_t bits;
-    unsigned char block[64];
-    unsigned used;
-} Sha256;
 
 static volatile int g_status = OTA_STATUS_IDLE;
 static volatile int g_progress = 0;
@@ -218,9 +220,9 @@ static int url_host_allowed(const char *url)
     if(colon)end=colon;
     length=(size_t)(end-host);
     if(length==0 || length>=128) return 0;
-    if(length==13 && strncasecmp(host,"api.github.com",13)==0) return 1;
+    if(length==14 && strncasecmp(host,"api.github.com",14)==0) return 1;
     if(length==10 && strncasecmp(host,"github.com",10)==0) return 1;
-    if(length>17 && strncasecmp(host+length-17,".githubusercontent.com",17)==0) return 1;
+    if(length>21 && strncasecmp(host+length-21,".githubusercontent.com",21)==0) return 1;
     return 0;
 }
 
@@ -248,6 +250,7 @@ static size_t curl_memory_callback(char *ptr,size_t size,size_t count,void *user
 {
     CurlMemorySink *sink=(CurlMemorySink *)userdata;
     size_t bytes=size*count;
+    if(sink->headers && sink->headers->status!=200)return bytes;
     if(sink->used>sink->capacity || bytes>sink->capacity-sink->used)return 0;
     memcpy(sink->data+sink->used,ptr,bytes);
     sink->used+=bytes;
@@ -302,11 +305,10 @@ static size_t curl_file_callback(char *ptr,size_t size,size_t count,void *userda
 {
     CurlFileSink *sink=(CurlFileSink *)userdata;
     size_t bytes=size*count;
+    if(sink->headers && sink->headers->status!=200)return bytes;
     if(sink->total>sink->expected || bytes>sink->expected-sink->total)return 0;
     if(sceIoWrite(sink->fd,ptr,(int)bytes)!=(int)bytes){sink->failed=1;return 0;}
-    /* SHA state is stored in the opaque space immediately following this
-       sink in the owning stack object. */
-    sha_update((Sha256 *)(sink+1),(const unsigned char *)ptr,(unsigned)bytes);
+    sha_update(sink->sha,(const unsigned char *)ptr,(unsigned)bytes);
     sink->total+=(unsigned long)bytes;
     if(sink->progress && sink->expected)
         *sink->progress=(int)((sink->total*100UL)/sink->expected);
@@ -341,7 +343,8 @@ static int curl_configure(CURL *easy,CurlHeaders *headers,
 }
 
 static int curl_perform_redirects(const char *url,curl_write_callback writer,
-                                  void *sink,struct curl_slist *request_headers,
+                                  void *sink,CurlHeaders *headers,
+                                  struct curl_slist *request_headers,
                                   long timeout_ms)
 {
     char current[1024];
@@ -352,22 +355,21 @@ static int curl_perform_redirects(const char *url,curl_write_callback writer,
     easy=curl_easy_init();
     if(!easy)return 0;
     for(hop=0;hop<=OTA_MAX_REDIRECTS;hop++){
-        CurlHeaders headers;
         CURLcode code;
         long status=0;
-        memset(&headers,0,sizeof(headers));
+        memset(headers,0,sizeof(*headers));
         curl_easy_reset(easy);
-        if(!curl_configure(easy,&headers,writer,sink,request_headers,timeout_ms) ||
+        if(!curl_configure(easy,headers,writer,sink,request_headers,timeout_ms) ||
            curl_easy_setopt(easy,CURLOPT_URL,current)!=CURLE_OK)
             break;
         code=curl_easy_perform(easy);
         (void)curl_easy_getinfo(easy,CURLINFO_RESPONSE_CODE,&status);
         if(code!=CURLE_OK)break;
         if(status==200){curl_easy_cleanup(easy);return 1;}
-        if(status<300 || status>=400 || !headers.location[0] ||
-           !url_host_allowed(headers.location) || hop==OTA_MAX_REDIRECTS)
+        if(status<300 || status>=400 || !headers->location[0] ||
+           !url_host_allowed(headers->location) || hop==OTA_MAX_REDIRECTS)
             break;
-        strncpy(current,headers.location,sizeof(current)-1);
+        strncpy(current,headers->location,sizeof(current)-1);
         current[sizeof(current)-1]=0;
     }
     curl_easy_cleanup(easy);
@@ -378,9 +380,11 @@ static int http_get_memory(const char *url,char *out,unsigned capacity,
                            unsigned *received,struct curl_slist *headers)
 {
     CurlMemorySink sink;
+    CurlHeaders response_headers;
     memset(&sink,0,sizeof(sink));
-    sink.data=out;sink.capacity=capacity-1;
-    if(!curl_perform_redirects(url,curl_memory_callback,&sink,headers,45000L))
+    memset(&response_headers,0,sizeof(response_headers));
+    sink.data=out;sink.capacity=capacity-1;sink.headers=&response_headers;
+    if(!curl_perform_redirects(url,curl_memory_callback,&sink,&response_headers,headers,45000L))
         return 0;
     out[sink.used]=0;*received=(unsigned)sink.used;return 1;
 }
@@ -388,9 +392,7 @@ static int http_get_memory(const char *url,char *out,unsigned capacity,
 static int http_download_file(const char *url,CurlFileSink *sink,
                               Sha256 *sha,struct curl_slist *headers)
 {
-    /* The callback's adjacent SHA context is deliberately the next object. */
-    (void)sha;
-    return curl_perform_redirects(url,curl_file_callback,sink,headers,180000L);
+    return curl_perform_redirects(url,curl_file_callback,sink,sink->headers,headers,180000L);
 }
 
 static int net_connect(int profile)
@@ -521,13 +523,15 @@ static int download_game_file(const char *expected_hash)
     struct curl_slist *headers=NULL;
     struct {
         CurlFileSink sink;
+        CurlHeaders headers;
         Sha256 sha;
     } state;
     memset(&state,0,sizeof(state));
     state.sink.fd=-1;
     state.sink.expected=g_game_asset.size;
-    state.sink.progress=(int *)&g_progress;
-    state.sink.unused=NULL;
+    state.sink.progress=&g_progress;
+    state.sink.headers=&state.headers;
+    state.sink.sha=&state.sha;
     fd=sceIoOpen(OTA_TEMP,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
     if(fd<0){set_status(OTA_STATUS_ERROR,"Impossible de creer le fichier temporaire.");return 0;}
     state.sink.fd=fd;
