@@ -49,7 +49,7 @@ static int ota_load(OtaState *s)
 static int ota_store(OtaState *s)
 {
     OtaState old;int have=ota_load(&old);
-    const char *target=(!have||(old.generation&1u))?OTA_STATE0:OTA_STATE1;
+    const char *target=(!have||!(old.generation&1u))?OTA_STATE0:OTA_STATE1;
     SceUID fd;
     s->magic=OTA_MAGIC;s->generation=have?old.generation+1u:1u;
     s->crc32=0;s->crc32=ota_crc32(s,sizeof(*s));
