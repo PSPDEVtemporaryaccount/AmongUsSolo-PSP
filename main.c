@@ -15,6 +15,8 @@
 #include <pspiofilemgr.h>
 #include "ai.h"
 #include "voice_engine.h"
+#include "ota_boot.h"
+#include "ota_update.h"
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -32,6 +34,9 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define SW 480
 #define SH 272
 #define BW 512
+#ifndef AMONGUS_VERSION
+#define AMONGUS_VERSION "0.5.6"
+#endif
 #define RGB(r,g,b) GU_RGBA(r,g,b,255)
 
 static unsigned int __attribute__((aligned(16))) guList[262144];
@@ -56,7 +61,10 @@ enum {
     SCENE_TASK,
     SCENE_MEETING,
     SCENE_END,
-    SCENE_KEYBOARD
+    SCENE_KEYBOARD,
+    SCENE_QUICKCHAT,
+    SCENE_SPLASH,
+    SCENE_OTA
 };
 
 enum {
@@ -71,11 +79,14 @@ enum {
     TASK_VENT
 };
 
-static int scene = SCENE_MENU;
+static int scene = SCENE_SPLASH;
+static int splashFrames = 0;
+static int quickChatCursor = 0;
 static int role = ROLE_CREWMATE;
 static int selectedMenu = 0;
 static int skin = 1; /* Rouge est le personnage de base. */
 static int speedIndex = 2;
+static int otaProfile = 1;
 
 static int tasksDone = 0;
 static const int tasksTotal = 4;
@@ -275,45 +286,43 @@ static void drawOval(float x, float y, float w, float h,
 }
 
 /*
- * Equipier reconstruit en formes vectorielles :
- * sac a dos, combinaison bombée, deux jambes mobiles et visiere en relief.
- * Aucun PNG/GIF de skin n'est utilise par ce moteur.
+ * Personnage Among Us redessine : silhouette compacte, deux jambes,
+ * sac lateral et grande visiere. Le joystick et les coordonnees restent inchanges.
  */
 static void drawCrewmatePose(float x, float y, unsigned int color,
                              int phase, int moving)
 {
-    static const signed char gait[8] = {0, 1, 3, 2, 0, -1, -3, -2};
+    static const signed char gait[8] = {0, 1, 2, 1, 0, -1, -2, -1};
     int step = moving ? gait[(phase >> 1) & 7] : 0;
-    float bob = moving ? (float)((phase & 7) < 4 ? 1 : 0) : 0.0f;
-    float bodyY = y - bob;
+    float bob = moving && ((phase & 7) >= 4) ? 1.0f : 0.0f;
+    float top = y - bob;
 
-    /* Ombre au sol et sac a dos. */
-    drawOval(x + 3, y + 32, 29, 7, RGB(8,13,22));
-    drawOval(x - 1, bodyY + 15, 11, 19, RGB(18,35,48));
-    drawOval(x + 1, bodyY + 16, 8, 16, color);
+    /* Ombre. */
+    drawOval(x + 4, y + 34, 30, 5, RGB(8,13,22));
 
-    /* Jambes separees, avec une vraie alternance de marche. */
-    drawOval(x + 5.0f - (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
-    drawOval(x + 6.0f - (float)step, bodyY + 28, 9, 10, color);
-    drawOval(x + 19.0f + (float)step, bodyY + 27, 11, 12, RGB(18,35,48));
-    drawOval(x + 20.0f + (float)step, bodyY + 28, 9, 10, color);
+    /* Sac a dos, place derriere le corps et visible sur le cote gauche. */
+    drawOval(x - 1, top + 14, 12, 21, RGB(12,25,36));
+    drawOval(x + 1, top + 16, 9, 17, color);
 
-    /* Bras cote gauche. */
-    drawOval(x + 1, bodyY + 15 + (float)(step * 0.25f),
-             9, 17, RGB(18,35,48));
-    drawOval(x + 2, bodyY + 16 + (float)(step * 0.25f),
-             7, 14, color);
+    /* Jambes courtes et bien separees, sous la combinaison. */
+    drawOval(x + 6.0f - step, top + 27, 11, 12, RGB(12,25,36));
+    drawOval(x + 7.0f - step, top + 28, 9, 10, color);
+    drawOval(x + 20.0f + step, top + 27, 11, 12, RGB(12,25,36));
+    drawOval(x + 21.0f + step, top + 28, 9, 10, color);
 
-    /* Corps arrondi avec contour sombre. */
-    drawOval(x + 5, bodyY + 5, 27, 29, RGB(12,27,39));
-    drawOval(x + 7, bodyY + 7, 23, 26, color);
-    drawOval(x + 10, bodyY + 3, 18, 15, color);
+    /* Silhouette principale : un seul volume arrondi, pas de tete separee. */
+    drawOval(x + 4, top + 3, 29, 30, RGB(10,22,32));
+    drawOval(x + 6, top + 4, 25, 27, color);
 
-    /* Visiere bombée, contour, reflet et lueur. */
-    drawOval(x + 14, bodyY + 9, 22, 14, RGB(10,31,47));
-    drawOval(x + 15, bodyY + 10, 19, 11, RGB(105,190,218));
-    drawOval(x + 17, bodyY + 11, 13, 5, RGB(190,235,247));
-    drawOval(x + 29, bodyY + 14, 3, 2, RGB(225,249,255));
+    /* Epaule droite et bras integre a la silhouette. */
+    drawOval(x + 25, top + 17, 8, 13, RGB(10,22,32));
+    drawOval(x + 26, top + 18, 6, 10, color);
+
+    /* Visiere large, horizontale, avec contour et reflets. */
+    drawOval(x + 13, top + 10, 23, 15, RGB(8,27,42));
+    drawOval(x + 14, top + 11, 20, 12, RGB(91,169,199));
+    drawOval(x + 16, top + 12, 14, 5, RGB(190,232,247));
+    drawOval(x + 29, top + 16, 3, 2, RGB(235,250,255));
 }
 
 static void drawCrewmate(float x, float y, unsigned int color)
@@ -419,6 +428,7 @@ typedef struct {
 
 static unsigned int *mainMenuTexture = NULL;
 static unsigned int *theSkeldTexture = NULL;
+static unsigned int *splashTexture = NULL;
 static int mainMenuTextureLoaded = 0;
 static int theSkeldTextureLoaded = 0;
 
@@ -546,20 +556,30 @@ static unsigned int *loadPngFromPaths(const char **paths, int count)
 static void loadMainMenuTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/1_20261110_004844_0000.png",
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/1_20261110_004844_0000.png",
-        "Assets/Pictures/1_20261110_004844_0000.png"
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/1_20261110_004844_0000.png",
+        "data/art/1_20261110_004844_0000.png"
     };
     mainMenuTexture = loadPngFromPaths(paths, 3);
     mainMenuTextureLoaded = (mainMenuTexture != NULL);
 }
 
+static void loadSplashTexture(void)
+{
+    static const char *paths[] = {
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/InShot_20261213_013948218.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/InShot_20261213_013948218.png",
+        "data/art/InShot_20261213_013948218.png"
+    };
+    splashTexture = loadPngFromPaths(paths, 3);
+}
+
 static void loadTheSkeldTexture(void)
 {
     static const char *paths[] = {
-        "ms0:/PSP/GAME/AmongUsSolo-PSP/Assets/Pictures/ic_TheSkeldMap.png",
-        "ms0:/PSP/GAME/AmongUsSolo/Assets/Pictures/ic_TheSkeldMap.png",
-        "Assets/Pictures/ic_TheSkeldMap.png"
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
+        "ms0:/PSP/GAME/AmongUsSolo/data/art/ic_TheSkeldMap.png",
+        "data/art/ic_TheSkeldMap.png"
     };
     theSkeldTexture = loadPngFromPaths(paths, 3);
     theSkeldTextureLoaded = (theSkeldTexture != NULL);
@@ -586,6 +606,17 @@ static void drawTexture(unsigned int *texture)
         GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
         GU_TRANSFORM_2D, 4, NULL, v);
     sceGuDisable(GU_TEXTURE_2D);
+}
+
+static void drawSplash(void)
+{
+    if (splashTexture) drawTexture(splashTexture);
+    else rect(0, 0, SW, SH, RGB(7,12,24));
+    rect(0, 224, SW, 48, RGB(5,9,18));
+    drawCentered(232, "AMONG US PSP", RGB(245,250,255), 2);
+    drawCentered(255, "CHARGEMENT...", RGB(100,225,230), 1);
+    rect(120, 218, 240, 3, RGB(45,65,75));
+    rect(120, 218, (float)((splashFrames % 181) * 240 / 180), 3, RGB(65,225,205));
 }
 
 static void drawMainMenuArtwork(void)
@@ -657,9 +688,43 @@ static void drawSettings(void)
     drawText(35, 187, "HAUT BAS VITESSE",
              RGB(190,200,220), 1);
 
-    drawCentered(225, "X SAUVER O RETOUR",
-                 RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.6", RGB(150,165,190), 1);
+    drawCentered(218, "TRIANGLE : MISE A JOUR OTA", RGB(80,225,220), 1);
+    drawCentered(240, "X SAUVER O RETOUR", RGB(255,255,255), 1);
+    drawCentered(258, "VERSION " AMONGUS_VERSION, RGB(150,165,190), 1);
+}
+
+static void drawOta(void)
+{
+    char line[64];
+    int status=ota_update_status();
+    rect(0,0,SW,SH,RGB(9,17,31));
+    rect(10,10,460,252,RGB(23,39,55));
+    drawCentered(20,"MISE A JOUR OTA",RGB(255,255,255),2);
+    drawText(28,58,"PROFIL WI-FI PSP",RGB(190,210,225),1);
+    snprintf(line,sizeof(line),"%02d / 10",otaProfile);
+    drawText(300,58,line,RGB(80,225,220),2);
+    drawText(28,93,ota_update_message(),RGB(245,225,160),1);
+    if(ota_update_version()[0]){
+        snprintf(line,sizeof(line),"VERSION DISPONIBLE : %.24s",ota_update_version());
+        drawText(28,120,line,RGB(80,225,220),1);
+    }
+    if(status==OTA_STATUS_DOWNLOADING||status==OTA_STATUS_VERIFYING){
+        int p=ota_update_progress();
+        rect(28,154,424,14,RGB(55,70,85));
+        rect(28,154,(float)(424*p/100),14,RGB(55,220,170));
+        snprintf(line,sizeof(line),"%d%%",p);
+        drawCentered(178,line,RGB(255,255,255),1);
+    }
+    if(status==OTA_STATUS_READY_REBOOT){
+        drawCentered(178,"INSTALLATION TERMINEE",RGB(80,240,150),1);
+        drawCentered(202,"START : REDEMARRER SUR LA NOUVELLE VERSION",RGB(255,255,255),1);
+    }else if(status==OTA_STATUS_AVAILABLE){
+        drawCentered(178,"X : TELECHARGER ET INSTALLER",RGB(80,240,150),1);
+    }else if(status==OTA_STATUS_IDLE||status==OTA_STATUS_UP_TO_DATE||status==OTA_STATUS_ERROR){
+        drawCentered(178,"X : VERIFIER LES MISES A JOUR",RGB(255,255,255),1);
+    }
+    drawCentered(238,"GAUCHE/DROITE : PROFIL WI-FI",RGB(190,205,220),1);
+    drawCentered(256,"O : RETOUR",RGB(190,205,220),1);
 }
 
 /* -------------------------------------------------- */
@@ -816,7 +881,34 @@ static void drawMeeting(void)
         else snprintf(target,sizeof(target),"JOUEUR");
         drawText(28,218,"CIBLE:",RGB(255,255,255),1);drawText(78,218,target,RGB(70,220,255),1);
         drawText(28,236,"HAUT BAS CHOISIR  X VOTER",RGB(255,255,255),1);
-    }else drawCentered(236,"TRIANGLE : OUVRIR LE CLAVIER",RGB(220,220,230),1);
+    }else drawCentered(236,"TRIANGLE : CHAT RAPIDE  CARRE : CLAVIER",RGB(220,220,230),1);
+}
+
+static const char *quickChatMessages[] = {
+    "JE SUIS A CAFETERIA",
+    "J AI VU UN JOUEUR",
+    "JE N AI RIEN VU",
+    "QUI ETAIT AUX ARMES ?",
+    "JE PENSE QUE C EST SUS",
+    "JE PEUX CONFIRMER",
+    "JE NE SAIS PAS",
+    "PASSER"
+};
+
+static void drawQuickChat(void)
+{
+    int i;
+    rect(0, 0, SW, SH, RGB(14,22,34));
+    drawCentered(12, "CHAT RAPIDE", RGB(245,250,255), 2);
+    drawText(22, 38, "CHOISIS UNE REPONSE A ENVOYER", RGB(135,220,220), 1);
+    for (i = 0; i < 8; ++i) {
+        int y = 60 + i * 23;
+        unsigned int bg = i == quickChatCursor ? RGB(65,190,175) : RGB(36,55,70);
+        unsigned int fg = i == quickChatCursor ? RGB(8,24,30) : RGB(230,240,245);
+        rect(18, (float)y, 444, 19, bg);
+        drawText(28, y + 6, quickChatMessages[i], fg, 1);
+    }
+    drawText(22, 252, "FLECHES : CHOISIR   X : ENVOYER   O : RETOUR", RGB(220,230,240), 1);
 }
 
 static void drawKeyboard(void)
@@ -838,7 +930,7 @@ static void drawKeyboard(void)
             int x=startX+col*42;
             int selected=(keyboardCursor==index);
             rect((float)x,(float)y,37,29,selected?RGB(80,210,190):RGB(62,83,91));
-            label[0]=rows[row][col];label[1]='\\0';
+            label[0]=rows[row][col];label[1]='\0';
             drawText(x+14,y+10,label,selected?RGB(12,28,34):RGB(245,250,250),2);
         }
     }
@@ -961,8 +1053,21 @@ static void handleInput(unsigned int buttons,
             speedIndex = (speedIndex + 5) % 6;
         }
 
+        if (pressed & PSP_CTRL_TRIANGLE) scene = SCENE_OTA;
         if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS))
             scene = SCENE_MENU;
+    } else if (scene == SCENE_OTA) {
+        int st=ota_update_status();
+        if(pressed&PSP_CTRL_LEFT){if(otaProfile>1)--otaProfile;}
+        if(pressed&PSP_CTRL_RIGHT){if(otaProfile<10)++otaProfile;}
+        if(pressed&PSP_CTRL_CIRCLE){if(st!=OTA_STATUS_CONNECTING&&st!=OTA_STATUS_CHECKING&&st!=OTA_STATUS_DOWNLOADING&&st!=OTA_STATUS_VERIFYING)scene=SCENE_SETTINGS;}
+        if(pressed&PSP_CTRL_CROSS){
+            if(st==OTA_STATUS_AVAILABLE)ota_update_start_install();
+            else if(st==OTA_STATUS_IDLE||st==OTA_STATUS_UP_TO_DATE||st==OTA_STATUS_ERROR)ota_update_start_check(otaProfile);
+        }
+        if((pressed&PSP_CTRL_START)&&st==OTA_STATUS_READY_REBOOT){
+            if(ota_update_reboot_to_launcher()<0){} 
+        }
     } else if (scene == SCENE_ROLE) {
         if (pressed & PSP_CTRL_CROSS)
             scene = SCENE_GAME;
@@ -1024,13 +1129,23 @@ static void handleInput(unsigned int buttons,
         if (pressed & PSP_CTRL_CIRCLE)
             scene = SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
-        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
+        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { quickChatCursor=0; scene=SCENE_QUICKCHAT; }
+        if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_SQUARE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
         if(aiGame.phase==AI_VOTING){
             if(pressed&PSP_CTRL_UP){selectedVote=(selectedVote+botCount)%(botCount+1);}
             if(pressed&PSP_CTRL_DOWN){selectedVote=(selectedVote+1)%(botCount+1);}
             if(pressed&PSP_CTRL_CROSS)ai_player_vote(&aiGame,selectedVote);
         }
         if(pressed&PSP_CTRL_CIRCLE&&aiGame.phase==AI_PLAYING)scene=SCENE_GAME;
+    } else if (scene == SCENE_QUICKCHAT) {
+        if (pressed & PSP_CTRL_CIRCLE) scene = SCENE_MEETING;
+        if (pressed & PSP_CTRL_UP) quickChatCursor = (quickChatCursor + 7) % 8;
+        if (pressed & PSP_CTRL_DOWN) quickChatCursor = (quickChatCursor + 1) % 8;
+        if (pressed & PSP_CTRL_CROSS) {
+            if (quickChatCursor != 7)
+                ai_player_message(&aiGame, quickChatMessages[quickChatCursor]);
+            scene = SCENE_MEETING;
+        }
     } else if (scene == SCENE_KEYBOARD) {
         if(pressed&PSP_CTRL_CIRCLE) { scene=SCENE_MEETING; }
         if(pressed&PSP_CTRL_LEFT) { if(keyboardCursor>0)--keyboardCursor; }
@@ -1045,15 +1160,15 @@ static void handleInput(unsigned int buttons,
             if(keyboardCursor<26 && playerMessageLength<sizeof(playerMessage)-1) {
                 static const char letters[]="AZERTYUIOPQSDFGHJKLMWXCVBN";
                 playerMessage[playerMessageLength++]=letters[keyboardCursor];
-                playerMessage[playerMessageLength]='\\0';
+                playerMessage[playerMessageLength]='\0';
             } else if(keyboardCursor==26 && playerMessageLength<sizeof(playerMessage)-1) {
                 playerMessage[playerMessageLength++]=' ';
-                playerMessage[playerMessageLength]='\\0';
+                playerMessage[playerMessageLength]='\0';
             } else if(keyboardCursor==27 && playerMessageLength>0) {
-                playerMessage[--playerMessageLength]='\\0';
+                playerMessage[--playerMessageLength]='\0';
             } else if(keyboardCursor==28 && playerMessageLength>0) {
                 ai_player_message(&aiGame,playerMessage);
-                playerMessageLength=0;playerMessage[0]='\\0';scene=SCENE_MEETING;
+                playerMessageLength=0;playerMessage[0]='\0';scene=SCENE_MEETING;
             }
         }
     } else if (scene == SCENE_END) {
@@ -1086,6 +1201,7 @@ int main(void)
     psp_voice_init();
     loadMainMenuTexture();
     loadTheSkeldTexture();
+    loadSplashTexture();
     sceGuStart(GU_DIRECT, guList);
 
     sceGuDrawBuffer(GU_PSM_8888, (void *)0, BW);
@@ -1108,11 +1224,17 @@ int main(void)
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
 
+    /* The stable launcher keeps the previous slot until this screen and the
+       renderer have initialized successfully. A failed trial is rolled back
+       by the launcher on the next start. */
+    (void)ota_boot_mark_healthy();
+
     sceCtrlReadBufferPositive(&pad, 1);
     oldButtons = pad.Buttons;
 
     while (1) {
         ++animationFrame;
+        if (scene == SCENE_SPLASH && ++splashFrames >= 180) scene = SCENE_MENU;
         sceCtrlReadBufferPositive(&pad, 1);
         /* Zone morte pour eviter les mouvements dus au bruit du joystick. */
         analogButtons = 0;
@@ -1145,11 +1267,17 @@ int main(void)
         sceGuDisable(GU_TEXTURE_2D);
 
         switch (scene) {
+            case SCENE_SPLASH:
+                drawSplash();
+                break;
             case SCENE_MENU:
                 drawMenu();
                 break;
             case SCENE_SETTINGS:
                 drawSettings();
+                break;
+            case SCENE_OTA:
+                drawOta();
                 break;
             case SCENE_CREATE:
                 drawCreateGame();
@@ -1168,6 +1296,9 @@ int main(void)
                 break;
             case SCENE_KEYBOARD:
                 drawKeyboard();
+                break;
+            case SCENE_QUICKCHAT:
+                drawQuickChat();
                 break;
             case SCENE_END:
                 drawEnd();
