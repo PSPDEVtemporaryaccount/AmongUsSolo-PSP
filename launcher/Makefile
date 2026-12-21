@@ -1,5 +1,5 @@
 TARGET = AmongUsLauncher
-OBJS = launcher.o
+OBJS = launcher.o systemctrl_user_imports.o
 CFLAGS = -O2 -G0 -Wall
 LIBS = -lpspdebug -lpspkernel -lpspctrl
 
