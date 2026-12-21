@@ -714,7 +714,7 @@ static void drawOta(void)
     }
     if(status==OTA_STATUS_READY_REBOOT){
         drawCentered(178,"INSTALLATION TERMINEE",RGB(80,240,150),1);
-        drawCentered(202,"START : REDÉMARRER SUR LA NOUVELLE VERSION",RGB(255,255,255),1);
+        drawCentered(202,"START : REDEMARRER SUR LA NOUVELLE VERSION",RGB(255,255,255),1);
     }else if(status==OTA_STATUS_AVAILABLE){
         drawCentered(178,"X : TELECHARGER ET INSTALLER",RGB(80,240,150),1);
     }else if(status==OTA_STATUS_IDLE||status==OTA_STATUS_UP_TO_DATE||status==OTA_STATUS_ERROR){
@@ -1272,6 +1272,9 @@ int main(void)
                 break;
             case SCENE_SETTINGS:
                 drawSettings();
+                break;
+            case SCENE_OTA:
+                drawOta();
                 break;
             case SCENE_CREATE:
                 drawCreateGame();
