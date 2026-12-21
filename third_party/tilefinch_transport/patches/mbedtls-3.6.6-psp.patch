@@ -1,8 +1,10 @@
 diff --git a/library/platform_util.c b/library/platform_util.c
-index 35a7eb804..fa29c75a5 100644
 --- a/library/platform_util.c
 +++ b/library/platform_util.c
-@@ -241,0 +242,11 @@
+@@ -253,5 +253,15 @@
+     return current_ms;
+ }
+-#else
 +#elif defined(__PSP__)
 +#include <sys/time.h>
 +mbedtls_ms_time_t mbedtls_ms_time(void)
@@ -14,3 +16,6 @@ index 35a7eb804..fa29c75a5 100644
 +    return (mbedtls_ms_time_t) tv.tv_sec * 1000
 +         + (mbedtls_ms_time_t) tv.tv_usec / 1000;
 +}
++#else
+ #error "No mbedtls_ms_time available"
+ #endif
