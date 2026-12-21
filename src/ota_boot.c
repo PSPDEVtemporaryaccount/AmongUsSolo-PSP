@@ -18,41 +18,76 @@ typedef struct {
 
 static uint32_t ota_crc32(const void *data, unsigned length)
 {
-    const unsigned char *p = (const unsigned char *)data;
-    uint32_t crc = 0xFFFFFFFFu;
-    unsigned i;
-    while (length--) {
-        crc ^= *p++;
-        for (i=0;i<8;i++)
-            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)-(int32_t)(crc & 1u));
-    }
+    const unsigned char *p=(const unsigned char *)data;
+    uint32_t crc=0xFFFFFFFFu;unsigned i;
+    while(length--){crc^=*p++;for(i=0;i<8;i++)crc=(crc>>1)^(0xEDB88320u&(uint32_t)-(int32_t)(crc&1u));}
     return ~crc;
 }
-static int ota_read(const char *path, OtaState *s)
+
+static int ota_read(const char *path,OtaState *s)
 {
-    SceUID fd=sceIoOpen(path,PSP_O_RDONLY,0);
-    int n; uint32_t crc;
+    SceUID fd=sceIoOpen(path,PSP_O_RDONLY,0);int n;uint32_t crc;
     if(fd<0)return 0;
     n=sceIoRead(fd,s,sizeof(*s));sceIoClose(fd);
     if(n!=(int)sizeof(*s)||s->magic!=OTA_MAGIC)return 0;
     crc=s->crc32;s->crc32=0;
     if(ota_crc32(s,sizeof(*s))!=crc)return 0;
-    s->crc32=crc;return 1;
+    s->crc32=crc;
+    if(s->active_slot>1||s->previous_slot>1||s->trial_pending>1||s->trial_started>1)return 0;
+    return 1;
 }
-int ota_boot_mark_healthy(void)
+
+static int ota_load(OtaState *s)
 {
-    OtaState a,b,s;int va=ota_read(OTA_STATE0,&a),vb=ota_read(OTA_STATE1,&b);
-    const char *target;SceUID fd;
-    if(!va&&!vb)return 0;
-    s=(!vb||(va&&a.generation>=b.generation))?a:b;
-    if(!s.trial_pending)return 1;
-    s.trial_pending=0;s.trial_started=0;s.generation++;
-    s.crc32=0;s.crc32=ota_crc32(&s,sizeof(s));
-    target=(s.generation&1u)?OTA_STATE1:OTA_STATE0;
+    OtaState a,b;int va=ota_read(OTA_STATE0,&a),vb=ota_read(OTA_STATE1,&b);
+    if(!va&&!vb){
+        memset(s,0,sizeof(*s));s->magic=OTA_MAGIC;s->active_slot=0;s->previous_slot=0;return 0;
+    }
+    *s=(!vb||(va&&a.generation>=b.generation))?a:b;return 1;
+}
+
+static int ota_store(OtaState *s)
+{
+    OtaState old;int have=ota_load(&old);
+    const char *target=(!have||(old.generation&1u))?OTA_STATE0:OTA_STATE1;
+    SceUID fd;
+    s->magic=OTA_MAGIC;s->generation=have?old.generation+1u:1u;
+    s->crc32=0;s->crc32=ota_crc32(s,sizeof(*s));
+    sceIoMkdir(OTA_DATA,0777);
     fd=sceIoOpen(OTA_TMP,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
     if(fd<0)return 0;
-    if(sceIoWrite(fd,&s,sizeof(s))!=(int)sizeof(s)){sceIoClose(fd);sceIoRemove(OTA_TMP);return 0;}
-    sceIoClose(fd);sceIoRemove(target);
+    if(sceIoWrite(fd,s,sizeof(*s))!=(int)sizeof(*s)){sceIoClose(fd);sceIoRemove(OTA_TMP);return 0;}
+    sceIoClose(fd);
+    sceIoRemove(target);
     if(sceIoRename(OTA_TMP,target)<0){sceIoRemove(OTA_TMP);return 0;}
     return 1;
+}
+
+int ota_boot_active_slot(void)
+{
+    OtaState s;ota_load(&s);return (int)s.active_slot;
+}
+
+int ota_boot_begin_trial(int target_slot)
+{
+    OtaState s;
+    if(target_slot<0||target_slot>1)return 0;
+    ota_load(&s);
+    if((int)s.active_slot==target_slot)return 0;
+    if(s.trial_pending)return 0;
+    s.previous_slot=s.active_slot;
+    s.active_slot=(uint32_t)target_slot;
+    s.trial_pending=1;
+    s.trial_started=0;
+    return ota_store(&s);
+}
+
+int ota_boot_mark_healthy(void)
+{
+    OtaState s;
+    if(!ota_load(&s))return 0;
+    if(!s.trial_pending)return 1;
+    s.trial_pending=0;
+    s.trial_started=0;
+    return ota_store(&s);
 }
