@@ -6,7 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 
-PSP_MODULE_INFO("AmongUs PSP Stable Launcher", 0, 1, 0);
+PSP_MODULE_INFO("Among Us PSP", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define ROOT "ms0:/PSP/GAME/AmongUsSolo-PSP"
@@ -166,6 +166,9 @@ int main(void)
         unsigned fallback = slot == SLOT_A ? SLOT_B : SLOT_A;
         launch_slot(fallback);
     }
-    sceKernelExitGame();
-    return 0;
+    /* sceKernelLoadExec() returns only when the handoff failed.
+       Keep the launcher alive instead of terminating PPSSPP/the game session. */
+    for (;;) {
+        sceKernelDelayThread(1000000);
+    }
 }
