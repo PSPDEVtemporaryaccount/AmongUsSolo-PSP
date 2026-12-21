@@ -80,7 +80,7 @@ static int store_state(OtaState *state)
 {
     OtaState old;
     int have = load_state(&old);
-    const char *target = (!have || (old.generation & 1u)) ? STATE0 : STATE1;
+    const char *target = (!have || !(old.generation & 1u)) ? STATE0 : STATE1;
     SceUID fd;
     state->magic = MAGIC;
     state->generation = have ? old.generation + 1u : 1u;
