@@ -367,7 +367,7 @@ static int curl_perform_redirects(const char *url,curl_write_callback writer,
         code=curl_easy_perform(easy);
         (void)curl_easy_getinfo(easy,CURLINFO_RESPONSE_CODE,&status);
         if(code!=CURLE_OK)break;
-        if(status==200){curl_easy_cleanup(easy);return 1;}
+        if(status==200 || status==404){curl_easy_cleanup(easy);return 1;}
         if(status<300 || status>=400 || !headers->location[0] ||
            !url_host_allowed(headers->location) || hop==OTA_MAX_REDIRECTS)
             break;
