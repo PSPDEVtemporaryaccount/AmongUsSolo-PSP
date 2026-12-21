@@ -34,6 +34,9 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define SW 480
 #define SH 272
 #define BW 512
+#ifndef AMONGUS_VERSION
+#define AMONGUS_VERSION "0.5.6"
+#endif
 #define RGB(r,g,b) GU_RGBA(r,g,b,255)
 
 static unsigned int __attribute__((aligned(16))) guList[262144];
@@ -687,7 +690,7 @@ static void drawSettings(void)
 
     drawCentered(218, "TRIANGLE : MISE A JOUR OTA", RGB(80,225,220), 1);
     drawCentered(240, "X SAUVER O RETOUR", RGB(255,255,255), 1);
-    drawCentered(258, "VERSION 0.5.6", RGB(150,165,190), 1);
+    drawCentered(258, "VERSION " AMONGUS_VERSION, RGB(150,165,190), 1);
 }
 
 static void drawOta(void)
