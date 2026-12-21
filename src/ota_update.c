@@ -20,7 +20,10 @@
 #define OTA_ROOT "ms0:/PSP/GAME/AmongUsSolo-PSP"
 #define OTA_DATA OTA_ROOT "/data"
 #define OTA_TEMP OTA_ROOT "/slot-b/EBOOT.PBP.download"
-#define OTA_CURRENT_VERSION "0.5.6"
+#ifndef AMONGUS_VERSION
+#define AMONGUS_VERSION "0.5.6"
+#endif
+#define OTA_CURRENT_VERSION AMONGUS_VERSION
 #define OTA_RELEASE_API "https://api.github.com/repos/PSPDEVtemporaryaccount/AmongUsSolo-PSP/releases/latest"
 #define OTA_GAME_ASSET "AmongUsPSP-Game-EBOOT.PBP"
 #define OTA_HASH_ASSET "AmongUsPSP-Game-EBOOT.PBP.sha256"
