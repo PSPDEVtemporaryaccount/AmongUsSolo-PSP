@@ -927,7 +927,7 @@ static void drawKeyboard(void)
             int x=startX+col*42;
             int selected=(keyboardCursor==index);
             rect((float)x,(float)y,37,29,selected?RGB(80,210,190):RGB(62,83,91));
-            label[0]=rows[row][col];label[1]='\\0';
+            label[0]=rows[row][col];label[1]='\0';
             drawText(x+14,y+10,label,selected?RGB(12,28,34):RGB(245,250,250),2);
         }
     }
@@ -1157,15 +1157,15 @@ static void handleInput(unsigned int buttons,
             if(keyboardCursor<26 && playerMessageLength<sizeof(playerMessage)-1) {
                 static const char letters[]="AZERTYUIOPQSDFGHJKLMWXCVBN";
                 playerMessage[playerMessageLength++]=letters[keyboardCursor];
-                playerMessage[playerMessageLength]='\\0';
+                playerMessage[playerMessageLength]='\0';
             } else if(keyboardCursor==26 && playerMessageLength<sizeof(playerMessage)-1) {
                 playerMessage[playerMessageLength++]=' ';
-                playerMessage[playerMessageLength]='\\0';
+                playerMessage[playerMessageLength]='\0';
             } else if(keyboardCursor==27 && playerMessageLength>0) {
-                playerMessage[--playerMessageLength]='\\0';
+                playerMessage[--playerMessageLength]='\0';
             } else if(keyboardCursor==28 && playerMessageLength>0) {
                 ai_player_message(&aiGame,playerMessage);
-                playerMessageLength=0;playerMessage[0]='\\0';scene=SCENE_MEETING;
+                playerMessageLength=0;playerMessage[0]='\0';scene=SCENE_MEETING;
             }
         }
     } else if (scene == SCENE_END) {
