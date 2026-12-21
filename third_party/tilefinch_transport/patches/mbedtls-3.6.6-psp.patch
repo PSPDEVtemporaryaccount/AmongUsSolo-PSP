@@ -5,7 +5,7 @@ diff --git a/library/platform_util.c b/library/platform_util.c
      return current_ms;
  }
 -#else
-+#elif defined(__PSP__)
++#elif defined(__PSP__) || defined(__psp__)
 +#include <sys/time.h>
 +mbedtls_ms_time_t mbedtls_ms_time(void)
 +{
