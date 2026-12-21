@@ -175,7 +175,7 @@ int main(void)
         state.active_slot = state.previous_slot;
         state.trial_pending = 0;
         state.trial_started = 0;
-        if (store_state(&state) < 0) {
+        if (!store_state(&state)) {
             /* store_state returns zero on failure; still try the known-good slot. */
         }
         slot = state.active_slot;
