@@ -222,7 +222,7 @@ static int url_host_allowed(const char *url)
     if(length==0 || length>=128) return 0;
     if(length==14 && strncasecmp(host,"api.github.com",14)==0) return 1;
     if(length==10 && strncasecmp(host,"github.com",10)==0) return 1;
-    if(length>21 && strncasecmp(host+length-21,".githubusercontent.com",21)==0) return 1;
+    if(length>22 && strncasecmp(host+length-22,".githubusercontent.com",22)==0) return 1;
     return 0;
 }
 
