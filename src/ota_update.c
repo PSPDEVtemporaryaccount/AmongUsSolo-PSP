@@ -46,7 +46,7 @@ static char g_version[32] = "";
 static OtaAsset g_game_asset;
 static OtaAsset g_hash_asset;
 static int g_modules_loaded=0,g_net_ready=0,g_apctl_ready=0;
-static int g_ssl_ready=0,g_https_ready=0,g_http_ready=0,g_connected_profile=0;
+static int g_ssl_ready=0,g_https_ready=0,g_cert_ready=0,g_http_ready=0,g_connected_profile=0;
 
 static void set_status(int status, const char *message)
 {
@@ -317,7 +317,10 @@ static int net_connect(int profile)
     }
     set_status(OTA_STATUS_CONNECTING,"Connexion au profil Wi-Fi...");
     if(sceNetApctlConnect(profile)<0){
-        if(sceNetApctlGetState(&state)<0 || state!=PSP_NET_APCTL_STATE_GOT_IP)return 0;
+        if(sceNetApctlGetState(&state)<0 || state!=PSP_NET_APCTL_STATE_GOT_IP){
+            set_status(OTA_STATUS_ERROR,"Profil Wi-Fi refuse. Verifie le numero de profil.");
+            return 0;
+        }
     }
     while(elapsed<90000){
         if(sceNetApctlGetState(&state)<0)return 0;
@@ -336,8 +339,11 @@ static int http_init(void)
     }
     if(!g_https_ready){
         if(sceHttpsInit(0,0,0,0)<0)return 0;
-        if(sceHttpsLoadDefaultCert(0,0)<0)return 0;
         g_https_ready=1;
+    }
+    if(!g_cert_ready){
+        if(sceHttpsLoadDefaultCert(0,0)<0)return 0;
+        g_cert_ready=1;
     }
     if(!g_http_ready){
         if(sceHttpInit(0)<0)return 0;
