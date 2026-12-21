@@ -56,7 +56,7 @@ if(NOT _git_repo EQUAL 0)
 endif()
 
 function(_tf_patch out_result out_log)
-    set(_git_args apply --whitespace=nowarn)
+    set(_git_args apply --unidiff-zero --whitespace=nowarn)
     set(_reverse FALSE)
     set(_check FALSE)
     set(_take_file FALSE)
@@ -88,10 +88,10 @@ function(_tf_patch out_result out_log)
         COMMAND "${PATCH_EXECUTABLE}" ${_git_args}
         WORKING_DIRECTORY "${PATCH_SOURCE_DIR}"
         RESULT_VARIABLE result
-        OUTPUT_VARIABLE output
-        ERROR_VARIABLE output)
+        OUTPUT_VARIABLE stdout
+        ERROR_VARIABLE stderr)
     set(${out_result} "${result}" PARENT_SCOPE)
-    set(${out_log} "${output}" PARENT_SCOPE)
+    set(${out_log} "${stdout}${stderr}" PARENT_SCOPE)
 endfunction()
 
 # Dry-runs, then applies, a patch in either direction ("" or -R). A reject
