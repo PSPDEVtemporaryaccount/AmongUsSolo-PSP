@@ -181,7 +181,7 @@ static int version_number(const char *s, int *major, int *minor, int *patch)
     if(!parse_version_part(&p,major)||*p++!='.')return 0;
     if(!parse_version_part(&p,minor)||*p++!='.')return 0;
     if(!parse_version_part(&p,patch))return 0;
-    return *p=='\\0';
+    return *p==0;
 }
 
 static int version_is_newer(const char *candidate, const char *current)
