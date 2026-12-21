@@ -170,8 +170,16 @@ int main(void)
     }
 
     slot = state.active_slot;
-    if ((pad.Buttons & PSP_CTRL_LTRIGGER) && state.previous_slot != slot)
-        slot = state.previous_slot;
+    if ((pad.Buttons & PSP_CTRL_LTRIGGER) && state.previous_slot != slot) {
+        /* A deliberate L-trigger rollback is persistent, not a one-boot detour. */
+        state.active_slot = state.previous_slot;
+        state.trial_pending = 0;
+        state.trial_started = 0;
+        if (store_state(&state) < 0) {
+            /* store_state returns zero on failure; still try the known-good slot. */
+        }
+        slot = state.active_slot;
+    }
 
     if (!have_state) {
         state.active_slot = SLOT_A;
