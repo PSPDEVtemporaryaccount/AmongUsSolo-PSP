@@ -121,21 +121,6 @@ static void wait_for_retry(unsigned *slot)
 {
     SceCtrlData pad;
     unsigned previous = *slot;
-    pspDebugScreenClear();
-    pspDebugScreenSetXY(0, 0);
-    pspDebugScreenPrintf("AMONG US PSP - LAUNCHER\n");
-    pspDebugScreenPrintf("-------------------------\n\n");
-    pspDebugScreenPrintf("Le jeu n'a pas pu demarrer.\n");
-    pspDebugScreenPrintf("Le launcher est toujours actif.\n\n");
-    pspDebugScreenPrintf("Dossier attendu :\n%s\n\n", ROOT);
-    pspDebugScreenPrintf("A : slot A\n");
-    pspDebugScreenPrintf("B : slot B\n");
-    pspDebugScreenPrintf("L : version precedente (slot %c)\n\n",
-                         previous == SLOT_A ? 'B' : 'A');
-    pspDebugScreenPrintf("START : reessayer le slot actif\n");
-    pspDebugScreenPrintf("SELECT : recharger l'etat OTA\n\n");
-    pspDebugScreenPrintf("En cas d'echec, note le code affiche.\n");
-
     for (;;) {
         sceCtrlReadBufferPositive(&pad, 1);
         if (pad.Buttons & PSP_CTRL_CROSS) { *slot = SLOT_A; return; }
