@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feature/integrated-14-bot-ai, feature/0.6.0-integrated-systems]
+    tags: ['v*']
 
 jobs:
   build:
@@ -61,3 +62,40 @@ jobs:
           name: AmongUsSolo-0.6.0-A-B-bootstrap
           path: AmongUsSolo-PSP-0.6.0-A-B-Install.zip
           if-no-files-found: error
+
+      - name: Prepare OTA release assets
+        run: |
+          set -eu
+          mkdir -p ota-release
+          cp package/PSP/GAME/AmongUsSolo-PSP/slot-a/EBOOT.PBP ota-release/AmongUsPSP-Game-EBOOT.PBP
+          cd ota-release
+          sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256
+
+      - name: Upload OTA release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsPSP-OTA-release-assets
+          path: ota-release/*
+          if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: archive
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download OTA release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: AmongUsPSP-OTA-release-assets
+          path: ota-release
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ota-release/AmongUsPSP-Game-EBOOT.PBP
+            ota-release/AmongUsPSP-Game-EBOOT.PBP.sha256
+          generate_release_notes: true
+          draft: false
