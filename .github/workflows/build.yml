@@ -22,6 +22,18 @@ jobs:
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.6; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Fetch pinned HTTPS transport sources
+        run: bash scripts/fetch-psp-transport-deps.sh
+
+      - name: Build PSP cURL and Mbed TLS transport
+        run: |
+          cmake -S third_party/tilefinch_transport -B build/ota-transport \
+            -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
+            -DPSP=ON -DTILEFINCH_PSP_HTTP2=OFF \
+            -DTILEFINCH_PSP_SECTIONED_ZLIB=OFF \
+            -DTILEFINCH_PSP_TRANSPORT_LTO=OFF
+          cmake --build build/ota-transport --target amongus_psp_transport --parallel 2
+
       - name: Compile PSP game slot
         run: make VERSION="$AMONGUS_VERSION"
 
@@ -39,6 +51,7 @@ jobs:
           cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
           cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
           cp "Assets/Pictures/ic_TheSkeldMap.png" "$ROOT/data/art/"
+          cp "third_party/tilefinch_transport/certs/roots.pem" "$ROOT/data/roots.pem"
 
       - name: Upload package tree for archiving
         uses: actions/upload-artifact@v4
