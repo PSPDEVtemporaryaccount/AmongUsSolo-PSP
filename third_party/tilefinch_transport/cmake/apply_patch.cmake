@@ -41,9 +41,51 @@ set(_state "${PATCH_SOURCE_DIR}/.tilefinch-applied")
 set(_stack_file "${_state}/stack")
 set(_txn "${PATCH_SOURCE_DIR}/.tilefinch-transaction")
 
-function(_tf_patch out_result out_log)
+# The PSP container ships git but not the standalone patch utility.
+# Translate the small patch(1) option subset used below to git apply.
+execute_process(
+    COMMAND "${PATCH_EXECUTABLE}" -C "${PATCH_SOURCE_DIR}" rev-parse --is-inside-work-tree
+    RESULT_VARIABLE _git_repo OUTPUT_QUIET ERROR_QUIET)
+if(NOT _git_repo EQUAL 0)
     execute_process(
-        COMMAND "${PATCH_EXECUTABLE}" --forward --silent -F0 -p1 ${ARGN}
+        COMMAND "${PATCH_EXECUTABLE}" -C "${PATCH_SOURCE_DIR}" init --quiet
+        RESULT_VARIABLE _git_init)
+    if(NOT _git_init EQUAL 0)
+        message(FATAL_ERROR "Could not initialize a temporary patch worktree in ${PATCH_SOURCE_DIR}")
+    endif()
+endif()
+
+function(_tf_patch out_result out_log)
+    set(_git_args apply --whitespace=nowarn)
+    set(_reverse FALSE)
+    set(_check FALSE)
+    set(_take_file FALSE)
+    set(_patch_file "")
+    foreach(_arg IN LISTS ARGN)
+        if(_arg STREQUAL "--dry-run")
+            set(_check TRUE)
+        elseif(_arg STREQUAL "-R")
+            set(_reverse TRUE)
+        elseif(_arg STREQUAL "-i")
+            set(_take_file TRUE)
+        elseif(_arg STREQUAL "-p1")
+            list(APPEND _git_args "-p1")
+        elseif(_arg STREQUAL "--forward" OR _arg STREQUAL "--silent" OR _arg STREQUAL "-F0")
+            continue()
+        elseif(_take_file)
+            set(_patch_file "${_arg}")
+            set(_take_file FALSE)
+        endif()
+    endforeach()
+    if(_reverse)
+        list(APPEND _git_args "--reverse")
+    endif()
+    if(_check)
+        list(APPEND _git_args "--check")
+    endif()
+    list(APPEND _git_args "${_patch_file}")
+    execute_process(
+        COMMAND "${PATCH_EXECUTABLE}" ${_git_args}
         WORKING_DIRECTORY "${PATCH_SOURCE_DIR}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
