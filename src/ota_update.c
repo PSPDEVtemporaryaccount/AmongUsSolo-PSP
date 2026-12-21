@@ -35,6 +35,7 @@ typedef struct {
 static volatile int g_status = OTA_STATUS_IDLE;
 static volatile int g_progress = 0;
 static volatile int g_thread_busy = 0;
+static volatile int g_release_available = 0;
 static int g_profile = 1;
 static int g_target_slot = 1;
 static char g_message[96] = "OTA prete.";
@@ -255,7 +256,7 @@ static int download_game_file(const char *expected_hash)
     if(total!=g_game_asset.size)goto done;
     set_status(OTA_STATUS_VERIFYING,"Verification SHA-256...");
     sha_final(&sha,digest);sha_hex(digest,actual);
-    if(strcasecmp(actual,expected_hash)!=0)goto done;
+    { int i; for(i=0;i<64;i++){ char a=actual[i],b=expected_hash[i]; if(a>='A'&&a<='F')a=(char)(a+32); if(b>='A'&&b<='F')b=(char)(b+32); if(a!=b)goto done; } }
     {
         char target[128];
         snprintf(target,sizeof(target),OTA_ROOT "/slot-%c/EBOOT.PBP",g_target_slot?'b':'a');
@@ -315,6 +316,7 @@ static void network_thread_cleanup(void)
 
 static int check_release(void)
 {
+    g_release_available=0;
     static char json[OTA_JSON_MAX];
     unsigned received=0;
     if(http_get_memory(OTA_RELEASE_API,json,sizeof(json),&received)<0){
@@ -333,19 +335,20 @@ static int check_release(void)
     if(g_game_asset.size<4096||g_game_asset.size>8UL*1024UL*1024UL){
         set_status(OTA_STATUS_ERROR,"Taille EBOOT refusee (limite 8 Mo).");return 0;
     }
+    g_release_available=1;
     set_status(OTA_STATUS_AVAILABLE,"Mise a jour disponible. X pour installer.");
     return 1;
 }
 
 static int update_thread(SceSize args,void *argp)
 {
-    int install=(int)args,ok=0;char expected[65];
-    (void)argp;
+    int install=argp?*(int *)argp:0,ok=0;char expected[65];
+    (void)args;
     if(!net_connect(g_profile))goto finish;
     if(!http_init()){set_status(OTA_STATUS_ERROR,"Initialisation HTTPS impossible.");goto finish;}
     if(!install){set_status(OTA_STATUS_CHECKING,"Recherche de la derniere release...");
         ok=check_release();goto cleanup;}
-    if(g_status!=OTA_STATUS_AVAILABLE){set_status(OTA_STATUS_ERROR,"Aucune mise a jour prete.");goto cleanup;}
+    if(!g_release_available){set_status(OTA_STATUS_ERROR,"Aucune mise a jour prete.");goto cleanup;}
     set_status(OTA_STATUS_DOWNLOADING,"Telechargement de la mise a jour...");
     if(!read_expected_hash(expected)){set_status(OTA_STATUS_ERROR,"Fichier SHA-256 introuvable.");goto cleanup;}
     if(download_game_file(expected)<0){set_status(OTA_STATUS_ERROR,"Telechargement ou verification echoue.");goto cleanup;}
@@ -377,15 +380,14 @@ int ota_update_start_check(int profile)
 {
     if(g_thread_busy)return 0;
     g_profile=profile;
-    g_version[0]=0;memset(&g_game_asset,0,sizeof(g_game_asset));memset(&g_hash_asset,0,sizeof(g_hash_asset));
+    g_version[0]=0;g_release_available=0;memset(&g_game_asset,0,sizeof(g_game_asset));memset(&g_hash_asset,0,sizeof(g_hash_asset));
     set_status(OTA_STATUS_CONNECTING,"Preparation de la connexion...");
     return start_thread(0);
 }
 
 int ota_update_start_install(void)
 {
-    OtaStateDummyNotUsed:
-    if(g_thread_busy||g_status!=OTA_STATUS_AVAILABLE)return 0;
+    if(g_thread_busy||g_status!=OTA_STATUS_AVAILABLE||!g_release_available)return 0;
     g_target_slot=ota_boot_active_slot()==0?1:0;
     set_status(OTA_STATUS_DOWNLOADING,"Preparation du telechargement...");
     return start_thread(1);
