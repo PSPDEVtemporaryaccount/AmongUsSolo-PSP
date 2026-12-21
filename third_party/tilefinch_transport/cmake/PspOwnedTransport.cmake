@@ -259,7 +259,7 @@ ExternalProject_Add_Step(tilefinch_psp_mbedtls user-config
     DEPENDERS configure)
 ExternalProject_Add_Step(tilefinch_psp_mbedtls patch-files
     COMMAND "${CMAKE_COMMAND}" -E true
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/mbedtls-3.6.6-psp.patch"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_mbedtls_psp_time.cmake"
         "${CMAKE_CURRENT_SOURCE_DIR}/patches/mbedtls-3.6.6-psp-bnmul.patch"
         "${TILEFINCH_MBEDTLS_CLIENT_SAFETY_PATCH}"
     DEPENDERS download
