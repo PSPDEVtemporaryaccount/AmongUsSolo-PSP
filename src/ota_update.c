@@ -606,7 +606,7 @@ static int start_thread(int install)
     SceUID th;
     if(g_thread_busy)return 0;
     g_thread_busy=1;g_progress=0;
-    th=sceKernelCreateThread("AmongUsOTA",update_thread,0x18,0x10000,PSP_THREAD_ATTR_USER,NULL);
+    th=sceKernelCreateThread("AmongUsOTA",update_thread,0x18,0x20000,PSP_THREAD_ATTR_USER,NULL);
     if(th<0){g_thread_busy=0;set_status(OTA_STATUS_ERROR,"Creation du thread OTA impossible.");return 0;}
     if(sceKernelStartThread(th,sizeof(install),&install)<0){
         g_thread_busy=0;set_status(OTA_STATUS_ERROR,"Demarrage du thread OTA impossible.");return 0;
