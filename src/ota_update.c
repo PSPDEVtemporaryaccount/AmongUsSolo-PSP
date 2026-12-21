@@ -222,7 +222,8 @@ static int url_host_allowed(const char *url)
     if(length==0 || length>=128) return 0;
     if(length==14 && strncasecmp(host,"api.github.com",14)==0) return 1;
     if(length==10 && strncasecmp(host,"github.com",10)==0) return 1;
-    if(length>22 && strncasecmp(host+length-22,".githubusercontent.com",22)==0) return 1;
+    if(length==29 && strncasecmp(host,"objects.githubusercontent.com",29)==0) return 1;
+    if(length==36 && strncasecmp(host,"release-assets.githubusercontent.com",36)==0) return 1;
     return 0;
 }
 
@@ -321,6 +322,7 @@ static int curl_configure(CURL *easy,CurlHeaders *headers,
 {
     if(curl_easy_setopt(easy,CURLOPT_SSL_VERIFYPEER,1L)!=CURLE_OK ||
        curl_easy_setopt(easy,CURLOPT_SSL_VERIFYHOST,2L)!=CURLE_OK ||
+       curl_easy_setopt(easy,CURLOPT_CAPATH,NULL)!=CURLE_OK ||
        curl_easy_setopt(easy,CURLOPT_CAINFO_BLOB,&g_ca_blob)!=CURLE_OK ||
        curl_easy_setopt(easy,CURLOPT_PROTOCOLS_STR,"https")!=CURLE_OK ||
        curl_easy_setopt(easy,CURLOPT_FOLLOWLOCATION,0L)!=CURLE_OK ||
