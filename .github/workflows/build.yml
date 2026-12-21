@@ -31,7 +31,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake" \
             -DPSP=ON -DTILEFINCH_PSP_HTTP2=OFF \
             -DTILEFINCH_PSP_SECTIONED_ZLIB=OFF \
-            -DTILEFINCH_PSP_TRANSPORT_LTO=OFF
+            -DTILEFINCH_PSP_TRANSPORT_LTO=ON
           cmake --build build/ota-transport --target amongus_psp_transport --parallel 2
 
       - name: Compile PSP game slot
