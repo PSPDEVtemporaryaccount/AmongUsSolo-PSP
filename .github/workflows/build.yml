@@ -7,7 +7,27 @@ on:
     tags: ['v*']
 
 jobs:
+  fetch-transport-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify cURL and Mbed TLS source archives
+        run: |
+          set -eu
+          mkdir -p psp-transport-cache
+          curl --fail --location --retry 3 --silent --show-error https://curl.se/download/curl-8.22.0.tar.xz -o psp-transport-cache/curl-8.22.0.tar.xz
+          printf '%s  %s\n' f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7 psp-transport-cache/curl-8.22.0.tar.xz | sha256sum --check
+          curl --fail --location --retry 3 --silent --show-error https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 -o psp-transport-cache/mbedtls-3.6.7.tar.bz2
+          printf '%s  %s\n' a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6 psp-transport-cache/mbedtls-3.6.7.tar.bz2 | sha256sum --check
+
+      - name: Upload pinned transport archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: psp-transport-source-cache
+          path: psp-transport-cache/
+          if-no-files-found: error
+
   build:
+    needs: fetch-transport-deps
     runs-on: ubuntu-latest
     container:
       image: pspdev/pspdev:latest
@@ -22,8 +42,11 @@ jobs:
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.6; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Fetch pinned HTTPS transport sources
-        run: bash scripts/fetch-psp-transport-deps.sh
+      - name: Download pinned transport archives
+        uses: actions/download-artifact@v4
+        with:
+          name: psp-transport-source-cache
+          path: third_party/tilefinch_transport/third_party/cache
 
       - name: Build PSP cURL and Mbed TLS transport
         run: |
