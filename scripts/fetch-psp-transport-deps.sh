@@ -10,14 +10,15 @@ fetch_verified() {
     local file="$2"
     local expected="$3"
     if [[ ! -f "$file" ]]; then
-        curl --fail --location --retry 3 --silent --show-error "$url" -o "$file.part"
+        cmake -E download "$url" "$file.part" "$expected"
         mv "$file.part" "$file"
+    else
+        printf '%s  %s\n' "$expected" "$file" | sha256sum --check --status || {
+            rm -f "$file"
+            echo "SHA-256 mismatch: $file" >&2
+            exit 1
+        }
     fi
-    printf '%s  %s\n' "$expected" "$file" | sha256sum --check --status || {
-        rm -f "$file"
-        echo "SHA-256 mismatch: $file" >&2
-        exit 1
-    }
 }
 
 fetch_verified \
