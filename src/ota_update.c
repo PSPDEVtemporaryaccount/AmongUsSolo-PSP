@@ -453,10 +453,6 @@ static int net_connect(int profile)
 static int curl_initialize(void)
 {
     if(!load_ca_bundle())return 0;
-    if(!g_entropy_configured){
-        psp_entropy_configure(OTA_ENTROPY_FILE,PSP_ENTROPY_REQUIRE_CREDIT,NULL);
-        g_entropy_configured=1;
-    }
     if(!g_curl_ready){
         set_status(OTA_STATUS_CONNECTING,"Preparation de la securite TLS...");
         if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK){
@@ -625,6 +621,12 @@ int ota_update_start_check(int profile)
     g_version[0]=0;g_release_available=0;
     memset(&g_game_asset,0,sizeof(g_game_asset));
     memset(&g_hash_asset,0,sizeof(g_hash_asset));
+    if(!g_entropy_configured){
+        /* Tilefinch's entropy owner must be configured on the game thread,
+           before the OTA worker can enter DNS or TLS. */
+        psp_entropy_configure(OTA_ENTROPY_FILE,PSP_ENTROPY_REQUIRE_CREDIT,NULL);
+        g_entropy_configured=1;
+    }
     set_status(OTA_STATUS_CONNECTING,"Preparation de la connexion...");
     return start_thread(0);
 }
