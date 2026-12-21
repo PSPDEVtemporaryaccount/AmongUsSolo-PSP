@@ -2,6 +2,7 @@
 #include <pspctrl.h>
 #include <psploadexec.h>
 #include <pspiofilemgr.h>
+#include <pspdebug.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -116,12 +117,50 @@ static int launch_slot(unsigned slot)
     return sceKernelLoadExec(path, &param);
 }
 
+static void wait_for_retry(unsigned *slot)
+{
+    SceCtrlData pad;
+    unsigned previous = *slot;
+    pspDebugScreenClear();
+    pspDebugScreenSetXY(0, 0);
+    pspDebugScreenPrintf("AMONG US PSP - LAUNCHER\n");
+    pspDebugScreenPrintf("-------------------------\n\n");
+    pspDebugScreenPrintf("Le jeu n'a pas pu demarrer.\n");
+    pspDebugScreenPrintf("Le launcher est toujours actif.\n\n");
+    pspDebugScreenPrintf("Dossier attendu :\n%s\n\n", ROOT);
+    pspDebugScreenPrintf("A : slot A\n");
+    pspDebugScreenPrintf("B : slot B\n");
+    pspDebugScreenPrintf("L : version precedente (slot %c)\n\n",
+                         previous == SLOT_A ? 'B' : 'A');
+    pspDebugScreenPrintf("START : reessayer le slot actif\n");
+    pspDebugScreenPrintf("SELECT : recharger l'etat OTA\n\n");
+    pspDebugScreenPrintf("En cas d'echec, note le code affiche.\n");
+
+    for (;;) {
+        sceCtrlReadBufferPositive(&pad, 1);
+        if (pad.Buttons & PSP_CTRL_CROSS) { *slot = SLOT_A; return; }
+        if (pad.Buttons & PSP_CTRL_CIRCLE) { *slot = SLOT_B; return; }
+        if (pad.Buttons & PSP_CTRL_LTRIGGER) { *slot = previous == SLOT_A ? SLOT_B : SLOT_A; return; }
+        if (pad.Buttons & PSP_CTRL_START) return;
+        if (pad.Buttons & PSP_CTRL_SELECT) { *slot = 2; return; }
+        sceKernelDelayThread(50000);
+    }
+}
+
 int main(void)
 {
     SceCtrlData pad;
     OtaState state;
     unsigned slot;
     int have_state;
+    int result_a = 0;
+    int result_b = 0;
+
+    pspDebugScreenInit();
+    pspDebugScreenSetBackColor(0x000000);
+    pspDebugScreenSetTextColor(0xFFFFFF);
+    pspDebugScreenClear();
+    pspDebugScreenPrintf("AMONG US PSP\nDemarrage du launcher...\n");
 
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_DIGITAL);
@@ -130,14 +169,11 @@ int main(void)
 
     if (state.trial_pending) {
         if (state.trial_started) {
-            /* The trial did not confirm healthy startup: roll back. */
             state.active_slot = state.previous_slot;
             state.trial_pending = 0;
             state.trial_started = 0;
             store_state(&state);
         } else {
-            /* Mark the trial before handoff. A crash before health confirmation
-               is detected on the next launch and restores the previous slot. */
             state.trial_started = 1;
             if (!store_state(&state)) {
                 state.active_slot = state.previous_slot;
@@ -161,14 +197,44 @@ int main(void)
     }
 
     sceKernelDelayThread(100000);
-    if (launch_slot(slot) < 0) {
-        /* If active slot cannot be loaded, make one attempt at the other slot. */
-        unsigned fallback = slot == SLOT_A ? SLOT_B : SLOT_A;
-        launch_slot(fallback);
+    if (slot == SLOT_A) {
+        result_a = launch_slot(SLOT_A);
+        if (result_a >= 0) result_a = -1;
+        result_b = launch_slot(SLOT_B);
+        if (result_b >= 0) result_b = -1;
+    } else {
+        result_b = launch_slot(SLOT_B);
+        if (result_b >= 0) result_b = -1;
+        result_a = launch_slot(SLOT_A);
+        if (result_a >= 0) result_a = -1;
     }
-    /* sceKernelLoadExec() returns only when the handoff failed.
-       Keep the launcher alive instead of terminating PPSSPP/the game session. */
+
     for (;;) {
-        sceKernelDelayThread(1000000);
+        pspDebugScreenClear();
+        pspDebugScreenSetXY(0, 0);
+        pspDebugScreenPrintf("AMONG US PSP - ECHEC DE DEMARRAGE\n");
+        pspDebugScreenPrintf("---------------------------------\n\n");
+        pspDebugScreenPrintf("Slot A : %08X\n", (unsigned)result_a);
+        pspDebugScreenPrintf("Slot B : %08X\n\n", (unsigned)result_b);
+        pspDebugScreenPrintf("Chemins testes :\n");
+        pspDebugScreenPrintf(ROOT "/slot-a/EBOOT.PBP\n");
+        pspDebugScreenPrintf(ROOT "/slot-b/EBOOT.PBP\n\n");
+        pspDebugScreenPrintf("Croix = relancer A | Rond = relancer B\n");
+        pspDebugScreenPrintf("L = autre slot | Start = reessayer\n");
+        pspDebugScreenPrintf("Select = relire l'etat OTA\n");
+
+        wait_for_retry(&slot);
+        if (slot == 2) {
+            have_state = load_state(&state);
+            slot = state.active_slot;
+            continue;
+        }
+        if (slot == SLOT_A) {
+            result_a = launch_slot(SLOT_A);
+            if (result_a >= 0) result_a = -1;
+        } else {
+            result_b = launch_slot(SLOT_B);
+            if (result_b >= 0) result_b = -1;
+        }
     }
 }
