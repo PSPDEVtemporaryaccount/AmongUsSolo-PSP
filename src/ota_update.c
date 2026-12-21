@@ -23,7 +23,6 @@
 #endif
 
 #define OTA_ROOT "ms0:/PSP/GAME/AmongUsSolo-PSP"
-#define OTA_TEMP OTA_ROOT "/slot-b/EBOOT.PBP.download"
 #define OTA_CA_FILE OTA_ROOT "/data/roots.pem"
 #define OTA_ENTROPY_FILE OTA_ROOT "/data/entropy-seed.bin"
 #define OTA_RELEASE_API "https://api.github.com/repos/PSPDEVtemporaryaccount/AmongUsSolo-PSP/releases/latest"
@@ -74,6 +73,7 @@ static volatile int g_thread_busy = 0;
 static volatile int g_release_available = 0;
 static int g_profile = 1;
 static int g_target_slot = 1;
+static char g_temp_path[128] = "";
 static int g_modules_loaded = 0;
 static int g_net_ready = 0;
 static int g_apctl_ready = 0;
@@ -530,7 +530,7 @@ static int download_game_file(const char *expected_hash)
     state.sink.progress=&g_progress;
     state.sink.headers=&state.headers;
     state.sink.sha=&state.sha;
-    fd=sceIoOpen(OTA_TEMP,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
+    fd=sceIoOpen(g_temp_path,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
     if(fd<0){set_status(OTA_STATUS_ERROR,"Impossible de creer le fichier temporaire.");return 0;}
     state.sink.fd=fd;
     sha_init(&state.sha);
@@ -554,14 +554,14 @@ static int download_game_file(const char *expected_hash)
         char target[128];
         snprintf(target,sizeof(target),OTA_ROOT "/slot-%c/EBOOT.PBP",g_target_slot?'b':'a');
         sceIoRemove(target);
-        if(sceIoRename(OTA_TEMP,target)<0)goto done;
+        if(sceIoRename(g_temp_path,target)<0)goto done;
     }
     if(!ota_boot_begin_trial(g_target_slot))goto done;
     ret=1;
 done:
     if(fd>=0)sceIoClose(fd);
     if(headers)curl_slist_free_all(headers);
-    if(!ret)sceIoRemove(OTA_TEMP);
+    if(!ret && g_temp_path[0])sceIoRemove(g_temp_path);
     return ret;
 }
 
@@ -635,6 +635,7 @@ int ota_update_start_install(void)
 {
     if(g_thread_busy||g_status!=OTA_STATUS_AVAILABLE||!g_release_available)return 0;
     g_target_slot=ota_boot_active_slot()==0?1:0;
+    snprintf(g_temp_path,sizeof(g_temp_path),OTA_ROOT "/slot-%c/EBOOT.PBP.download",g_target_slot?'b':'a');
     set_status(OTA_STATUS_DOWNLOADING,"Preparation du telechargement...");
     return start_thread(1);
 }
