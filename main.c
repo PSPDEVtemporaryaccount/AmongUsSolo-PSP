@@ -410,7 +410,7 @@ static void initGame(void)
     playerX=255.0f;playerY=68.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
-    snprintf(aiGame.bots[0].name, sizeof(aiGame.bots[0].name), "JEB_");
+    aiGame.bots[0].name = "JEB_";
     role=(aiGame.human_role==AI_IMPOSTOR)?ROLE_IMPOSTOR:ROLE_CREWMATE;
     playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
     scene=SCENE_ROLE;
@@ -447,7 +447,7 @@ static unsigned int *loadPngTexture(const char *path)
     png_uint_32 srcW = 0, srcH = 0, srcY;
     png_size_t rowBytes;
     int bitDepth, colorType, interlaceType, compressionType, filterType;
-    int passes, pass, y, x, destY;
+    int passes, pass, x, destY;
 
     fp = fopen(path, "rb");
     if (!fp) return NULL;
