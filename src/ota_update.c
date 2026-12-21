@@ -161,11 +161,27 @@ static int find_asset(const char *json, const char *wanted, OtaAsset *asset)
     return 0;
 }
 
+static int parse_version_part(const char **cursor,int *value)
+{
+    const char *p=*cursor;
+    int n=0,digits=0;
+    while(*p>='0'&&*p<='9'){
+        if(n>1000000)return 0;
+        n=n*10+(*p-'0');
+        ++p;++digits;
+    }
+    if(!digits)return 0;
+    *cursor=p;*value=n;return 1;
+}
+
 static int version_number(const char *s, int *major, int *minor, int *patch)
 {
-    const char *p = s;
-    if (*p == 'v' || *p == 'V') ++p;
-    return sscanf(p, "%d.%d.%d", major, minor, patch) == 3;
+    const char *p=s;
+    if(*p=='v'||*p=='V')++p;
+    if(!parse_version_part(&p,major)||*p++!='.')return 0;
+    if(!parse_version_part(&p,minor)||*p++!='.')return 0;
+    if(!parse_version_part(&p,patch))return 0;
+    return *p=='\\0';
 }
 
 static int version_is_newer(const char *candidate, const char *current)
@@ -232,8 +248,14 @@ static size_t curl_header_callback(char *buffer,size_t size,size_t count,void *u
     CurlHeaders *headers=(CurlHeaders *)userdata;
     size_t bytes=size*count;
     if(bytes>=5 && strncasecmp(buffer,"HTTP/",5)==0){
+        const char *p=buffer,*end=buffer+bytes;
         headers->status=0;
-        (void)sscanf(buffer,"HTTP/%*s %ld",&headers->status);
+        while(p<end&&*p!=' ')++p;
+        while(p<end&&*p==' ')++p;
+        while(p<end&&*p>='0'&&*p<='9'){
+            headers->status=headers->status*10+(*p-'0');
+            ++p;
+        }
         headers->location[0]=0;
     }else if(bytes>=9 && strncasecmp(buffer,"Location:",9)==0){
         size_t start=9,end=bytes;
