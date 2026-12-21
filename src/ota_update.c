@@ -42,6 +42,8 @@ static char g_message[96] = "OTA prete.";
 static char g_version[32] = "";
 static OtaAsset g_game_asset;
 static OtaAsset g_hash_asset;
+static int g_modules_loaded=0,g_net_ready=0,g_apctl_ready=0;
+static int g_ssl_ready=0,g_https_ready=0,g_http_ready=0,g_connected_profile=0;
 
 static void set_status(int status, const char *message)
 {
@@ -277,22 +279,42 @@ done:
 static int net_connect(int profile)
 {
     int state=0,elapsed=0;
-    if(sceWlanGetSwitchState()!=1){set_status(OTA_STATUS_ERROR,"Active le commutateur WLAN de la PSP.");return 0;}
+    if(sceWlanGetSwitchState()!=1){
+        set_status(OTA_STATUS_ERROR,"Active le commutateur WLAN de la PSP.");
+        return 0;
+    }
     set_status(OTA_STATUS_CONNECTING,"Chargement des modules reseau...");
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_COMMON)<0)return 0;
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_INET)<0)return 0;
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_PARSEURI)<0)return 0;
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_PARSEHTTP)<0)return 0;
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_HTTP)<0)return 0;
-    if(sceUtilityLoadNetModule(PSP_NET_MODULE_SSL)<0)return 0;
-    if(sceNetInit(128*1024,0x20,0x1000,0x20,0x1000)<0)return 0;
-    if(sceNetInetInit()<0)return 0;
-    if(sceNetApctlInit(0x8000,0x10)<0)return 0;
+    if(!g_modules_loaded){
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_COMMON)<0)return 0;
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_INET)<0)return 0;
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_PARSEURI)<0)return 0;
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_PARSEHTTP)<0)return 0;
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_HTTP)<0)return 0;
+        if(sceUtilityLoadNetModule(PSP_NET_MODULE_SSL)<0)return 0;
+        g_modules_loaded=1;
+    }
+    if(!g_net_ready){
+        if(sceNetInit(128*1024,0x20,0x1000,0x20,0x1000)<0)return 0;
+        if(sceNetInetInit()<0)return 0;
+        g_net_ready=1;
+    }
+    if(!g_apctl_ready){
+        if(sceNetApctlInit(0x8000,0x10)<0)return 0;
+        g_apctl_ready=1;
+    }
+    if(sceNetApctlGetState(&state)<0)return 0;
+    if(state==PSP_NET_APCTL_STATE_GOT_IP && g_connected_profile==profile)return 1;
+    if(state==PSP_NET_APCTL_STATE_GOT_IP && g_connected_profile!=profile){
+        sceNetApctlDisconnect();
+        sceKernelDelayThread(500000);
+    }
     set_status(OTA_STATUS_CONNECTING,"Connexion au profil Wi-Fi...");
-    if(sceNetApctlConnect(profile)<0)return 0;
+    if(sceNetApctlConnect(profile)<0){
+        if(sceNetApctlGetState(&state)<0 || state!=PSP_NET_APCTL_STATE_GOT_IP)return 0;
+    }
     while(elapsed<90000){
         if(sceNetApctlGetState(&state)<0)return 0;
-        if(state==PSP_NET_APCTL_STATE_GOT_IP)return 1;
+        if(state==PSP_NET_APCTL_STATE_GOT_IP){g_connected_profile=profile;return 1;}
         sceKernelDelayThread(250000);elapsed+=250;
     }
     set_status(OTA_STATUS_ERROR,"Delai de connexion depasse. Verifie le profil Wi-Fi.");
@@ -301,17 +323,25 @@ static int net_connect(int profile)
 
 static int http_init(void)
 {
-    if(sceSslInit(0x28000)<0)return 0;
-    if(sceHttpsInit(0,0,0,0)<0)return 0;
-    if(sceHttpsLoadDefaultCert(0,0)<0)return 0;
-    if(sceHttpInit(0)<0)return 0;
+    if(!g_ssl_ready){
+        if(sceSslInit(0x28000)<0)return 0;
+        g_ssl_ready=1;
+    }
+    if(!g_https_ready){
+        if(sceHttpsInit(0,0,0,0)<0)return 0;
+        if(sceHttpsLoadDefaultCert(0,0)<0)return 0;
+        g_https_ready=1;
+    }
+    if(!g_http_ready){
+        if(sceHttpInit(0)<0)return 0;
+        g_http_ready=1;
+    }
     return 1;
 }
 
 static void network_thread_cleanup(void)
 {
-    sceHttpEnd();sceHttpsEnd();sceSslEnd();
-    sceNetApctlDisconnect();sceNetApctlTerm();sceNetInetTerm();sceNetTerm();
+    if(g_http_ready){sceHttpEnd();g_http_ready=0;}
 }
 
 static int check_release(void)
