@@ -1,6 +1,8 @@
 #include <pspkernel.h>
 #include <pspctrl.h>
 #include <psploadexec.h>
+#include <psploadexec_kernel.h>
+#include "psp_systemctrl_stubs.h"
 #include <pspiofilemgr.h>
 #include <pspdebug.h>
 #include <stdio.h>
@@ -114,6 +116,23 @@ static int launch_slot(unsigned slot)
     param.size = sizeof(param);
     param.args = (SceSize)(strlen(path) + 1);
     param.argp = path;
+    /*
+     * Les firmwares CFW récents exposent un handoff VSH pour lancer un
+     * autre EBOOT homebrew depuis la Memory Stick. Le LoadExec standard
+     * reste le secours pour PPSSPP et les environnements sans SystemCtrl.
+     */
+    {
+        struct SceKernelLoadExecVSHParam cfw_param;
+        int cfw_result;
+        memset(&cfw_param, 0, sizeof(cfw_param));
+        cfw_param.size = sizeof(cfw_param);
+        cfw_param.args = (SceSize)(strlen(path) + 1);
+        cfw_param.argp = (void *)path;
+        cfw_param.key = "game";
+        cfw_param.unk5 = 0x10000;
+        cfw_result = sctrlKernelLoadExecVSHMs2(path, &cfw_param);
+        if (cfw_result >= 0) return cfw_result;
+    }
     return sceKernelLoadExec(path, &param);
 }
 
