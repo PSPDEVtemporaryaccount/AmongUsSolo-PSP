@@ -8,7 +8,7 @@ CFLAGS = -O2 -G0 -Wall -DAMONGUS_VERSION=\"$(VERSION)\"
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
-LIBS = -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspaudio -lpspkernel -lpng -lz -lm -lpspnet -lpspnet_inet -lpspnet_apctl -lpsphttp -lpspssl -lpspwlan -lpsputility
+LIBS = -Lbuild/ota-transport/psp-transport/prefix/lib -Lbuild/ota-transport -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspaudio -lpspkernel -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -ltilefinch_psp_entropy_mbedtls -ltilefinch_psp_entropy -leverest -lp256m -lpspnet -lpspnet_inet -lpspnet_apctl -lpspwlan -lpsputility -lpng -lz -lm
 
 BUILD_PRX = 1
 EXTRA_TARGETS = EBOOT.PBP
