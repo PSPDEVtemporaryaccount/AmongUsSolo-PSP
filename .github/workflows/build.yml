@@ -3,7 +3,7 @@ name: Build Among Us PSP
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/integrated-14-bot-ai, feature/0.6.0-integrated-systems]
+    branches: [main, feature/integrated-14-bot-ai, feature/0.6.0-integrated-systems, feature/adhoc-lobby-cosmetics]
     tags: ['v*']
 
 jobs:
