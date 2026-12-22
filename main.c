@@ -762,16 +762,27 @@ static void drawMenu(void)
     if (mainMenuTextureLoaded) {
         drawMainMenuArtwork();
         /* Focus visuel sur les trois actions gerees par le jeu. */
-        selectedY = selectedMenu == 0 ? 80 :
-                    (selectedMenu == 1 ? 222 : 244);
-        /* Encadrement anime et repere cyan pour l'option active. */
-        rect(12, (float)(selectedY - 3), 151, 2, RGB(30,225,230));
-        rect(12, (float)(selectedY + 23), 151, 2, RGB(30,225,230));
-        rect(12, (float)(selectedY - 3), 2, 28, RGB(30,225,230));
-        rect(161, (float)(selectedY - 3), 2, 28, RGB(30,225,230));
-        rect(17, (float)(selectedY + 1), 5, 16, RGB(255,245,185));
-        drawText(22, 260, "HAUT/BAS NAVIGUER   X VALIDER",
-                 RGB(230,245,250), 1);
+        {
+            int selectedX, selectedW, selectedH;
+            unsigned int focus = RGB(30,225,230);
+            if (selectedMenu == 0) {
+                selectedX = 17; selectedY = 83;
+                selectedW = 140; selectedH = 27; /* PLAY */
+            } else if (selectedMenu == 1) {
+                selectedX = 17; selectedY = 215;
+                selectedW = 140; selectedH = 24; /* SETTINGS */
+            } else {
+                selectedX = 116; selectedY = 240;
+                selectedW = 43; selectedH = 19; /* QUIT */
+            }
+            /* Cadre lumineux ajuste au bouton reel du visuel du menu. */
+            rect((float)selectedX, (float)selectedY, (float)selectedW, 2, focus);
+            rect((float)selectedX, (float)(selectedY + selectedH - 2),
+                 (float)selectedW, 2, focus);
+            rect((float)selectedX, (float)selectedY, 2, (float)selectedH, focus);
+            rect((float)(selectedX + selectedW - 2), (float)selectedY,
+                 2, (float)selectedH, focus);
+        }
 #if defined(OTA_TEST_BUILD) && OTA_TEST_BUILD
         rect(0, 252, SW, 20, RGB(5, 25, 18));
         drawCentered(258, "MIS A JOUR AVEC SUCCES !", RGB(90,255,150), 1);
