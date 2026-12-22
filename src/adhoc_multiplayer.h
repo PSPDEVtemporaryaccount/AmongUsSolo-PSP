@@ -9,6 +9,7 @@ typedef struct {
     int x;
     int y;
     int color;
+    int cosmetic;
     int active;
     int just_joined;
 } AdhocRemotePlayer;
@@ -27,7 +28,7 @@ int adhoc_human_count(void);
 const AdhocRemotePlayer *adhoc_remote_player(int index);
 int adhoc_consume_join_event(void);
 int adhoc_consume_start_event(void);
-void adhoc_update(int x, int y, int color);
+void adhoc_update(int x, int y, int color, int cosmetic);
 void adhoc_start_game(void);
 void adhoc_leave(void);
 
