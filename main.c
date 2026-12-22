@@ -1180,6 +1180,26 @@ static const WalkRect skeldWalkAreas[] = {
     {112,  83, 145, 128}  /* Upper Engine - Security */
 };
 
+/* Objets solides visibles sur le PNG : tables, consoles, lits et caisses. */
+static const WalkRect skeldSolidAreas[] = {
+    {235, 36, 255,  58}, {285, 36, 305,  58},
+    {235, 80, 255, 102}, {285, 80, 305, 102},
+    {260, 56, 280,  78}, /* tables Cafeteria */
+    {318,145, 354, 179}, /* table Admin */
+    {238,184, 260, 207}, {268,201, 288, 224}, /* caisses Storage */
+    {175,188, 202, 213}, /* consoles Electrical */
+    {320,228, 348, 250}, /* console Communications */
+    {370,176, 399, 207}, /* console Shields */
+    { 20,112,  58, 150}, /* reacteur */
+    {135,118, 166, 145}, /* bureau Security */
+    {175, 84, 214, 119}, /* lits MedBay */
+    { 85, 48, 120,  82}, /* moteur Upper Engine */
+    { 85,178, 120, 215}, /* moteur Lower Engine */
+    {365, 30, 405,  70}, /* console Weapons */
+    {430,110, 463, 143}, /* console Navigation */
+    {321,100, 356, 126}  /* console O2 */
+};
+
 static int skeldPointInsideWalkAreas(float x, float y)
 {
     unsigned int i;
@@ -1201,15 +1221,27 @@ static int skeldPointInsideWalkAreas(float x, float y)
 
 static int skeldPointIsWalkable(float x, float y)
 {
-    /* Teste le centre et les quatre coins du volume du personnage. */
+    unsigned int i;
+    unsigned int count =
+        (unsigned int)(sizeof(skeldSolidAreas) / sizeof(skeldSolidAreas[0]));
+    /* Le centre du personnage est teste contre les objets, avec marge. */
     float cx = x + 18.0f;
     float cy = y + 20.0f;
 
-    return skeldPointInsideWalkAreas(cx, cy) &&
-           skeldPointInsideWalkAreas(cx - 8.0f, cy - 8.0f) &&
-           skeldPointInsideWalkAreas(cx + 8.0f, cy - 8.0f) &&
-           skeldPointInsideWalkAreas(cx - 8.0f, cy + 8.0f) &&
-           skeldPointInsideWalkAreas(cx + 8.0f, cy + 8.0f);
+    if (!skeldPointInsideWalkAreas(cx, cy) ||
+        !skeldPointInsideWalkAreas(cx - 8.0f, cy - 8.0f) ||
+        !skeldPointInsideWalkAreas(cx + 8.0f, cy - 8.0f) ||
+        !skeldPointInsideWalkAreas(cx - 8.0f, cy + 8.0f) ||
+        !skeldPointInsideWalkAreas(cx + 8.0f, cy + 8.0f))
+        return 0;
+
+    for (i = 0; i < count; ++i) {
+        const WalkRect *r = &skeldSolidAreas[i];
+        if (cx >= r->left - 8.0f && cx <= r->right + 8.0f &&
+            cy >= r->top - 8.0f && cy <= r->bottom + 8.0f)
+            return 0;
+    }
+    return 1;
 }
 
 /* Deplacement par axe : le personnage glisse le long des parois. */
