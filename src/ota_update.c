@@ -147,13 +147,14 @@ static int json_unsigned_value(const char *begin, const char *end,
 
 static int find_asset(const char *json, const char *wanted, OtaAsset *asset)
 {
-    char needle[128];
     const char *p = json;
-    snprintf(needle, sizeof(needle), "\"name\":\"%s\"", wanted);
-    while ((p = strstr(p, needle)) != NULL) {
+    while ((p = strstr(p, "\"name\"")) != NULL) {
         const char *end = strchr(p, '}');
+        char name[128];
         if (!end) return 0;
-        if (json_string_value(p, end, "browser_download_url",
+        if (json_string_value(p, end, "name", name, sizeof(name)) &&
+            strcmp(name, wanted) == 0 &&
+            json_string_value(p, end, "browser_download_url",
                               asset->url, sizeof(asset->url)) &&
             json_unsigned_value(p, end, "size", &asset->size))
             return 1;
@@ -189,7 +190,7 @@ static int version_is_newer(const char *candidate, const char *current)
 {
     int a,b,c,x,y,z;
     if (!version_number(candidate,&a,&b,&c) ||
-        !version_number(current,&x,&y,&z)) return 1;
+        !version_number(current,&x,&y,&z)) return 0;
     if (a != x) return a > x;
     if (b != y) return b > y;
     return c > z;
@@ -525,14 +526,23 @@ static int check_release(void)
 
 static int read_expected_hash(char *out)
 {
-    char data[256];unsigned got=0;int i,n=0;
-    if(!http_get_memory(g_hash_asset.url,data,sizeof(data),&got,NULL))return 0;
-    for(i=0;i<(int)got&&n<64;i++){
-        char c=data[i];
-        if((c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'))out[n++]=c;
-        else if(n==64)break;
+    char data[256];
+    unsigned got=0, i=0, n=0;
+    if (!http_get_memory(g_hash_asset.url,data,sizeof(data),&got,NULL))
+        return 0;
+    while (i < got && (data[i]==' ' || data[i]=='\\t' ||
+                       data[i]=='\\r' || data[i]=='\\n')) ++i;
+    while (i < got && n < 64) {
+        char ch=data[i++];
+        if (!((ch>='0'&&ch<='9') || (ch>='a'&&ch<='f') ||
+              (ch>='A'&&ch<='F'))) return 0;
+        out[n++]=ch;
     }
-    out[n]=0;return n==64;
+    if (n != 64) return 0;
+    if (i < got && data[i] != ' ' && data[i] != '\\t' &&
+        data[i] != '\\r' && data[i] != '\\n') return 0;
+    out[64]=0;
+    return 1;
 }
 
 static int download_game_file(const char *expected_hash)
@@ -639,7 +649,7 @@ static int start_thread(int install)
 
 int ota_update_start_check(int profile)
 {
-    if(g_thread_busy)return 0;
+    if(g_thread_busy || profile < 1 || profile > 10)return 0;
     g_profile=profile;
     g_version[0]=0;g_release_available=0;
     memset(&g_game_asset,0,sizeof(g_game_asset));
