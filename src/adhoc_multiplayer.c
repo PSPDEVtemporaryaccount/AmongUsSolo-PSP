@@ -46,6 +46,7 @@ static unsigned int sequenceNo;
 static unsigned int startSequence;
 static unsigned int lastReceivedStartSequence;
 static unsigned int remoteStartAck[ADHOC_MAX_REMOTE];
+static unsigned int remoteSequence[ADHOC_MAX_REMOTE];
 static unsigned char localMac[8];
 static char localName[24] = "CREWMATE";
 static char roomNames[ADHOC_MAX_ROOMS][9];
@@ -261,9 +262,12 @@ void adhoc_update(int x, int y, int color, int cosmetic)
         if (packet.type != ADHOC_PACKET_STATE) continue;
         slot=find_remote(mac);
         if (slot < 0) continue;
+        if (remotes[slot].active && remoteSequence[slot] != 0 &&
+            (int)(packet.sequence-remoteSequence[slot]) <= 0) continue;
         if (!remotes[slot].active) {
             remotes[slot].active=1;
             remoteStartAck[slot]=0;
+            remoteSequence[slot]=0;
             joinedEvent++;
             remoteCount++;
         }
@@ -275,12 +279,14 @@ void adhoc_update(int x, int y, int color, int cosmetic)
         remotes[slot].cosmetic=packet.cosmetic;
         remotes[slot].just_joined=1;
         remoteSeen[slot]=frameCounter;
+        remoteSequence[slot]=packet.sequence;
     }
     for (i=0;i<ADHOC_MAX_REMOTE;i++) {
         if (remotes[i].active && frameCounter-remoteSeen[i]>360) {
             memset(&remotes[i],0,sizeof(remotes[i]));
             memset(remoteMacs[i],0,6);
             remoteStartAck[i]=0;
+            remoteSequence[i]=0;
             remoteCount--;
         }
     }
@@ -328,7 +334,7 @@ void adhoc_start_game(int bot_count)
     if (startSequence==0) startSequence=1;
     lastReceivedStartSequence=0;
     memset(remoteStartAck,0,sizeof(remoteStartAck));
-    startBroadcastFrames=600; /* Retry for up to ~10 seconds if an ACK is lost. */
+    startBroadcastFrames=50; /* 50 retries at 12-frame intervals: about 10 seconds. */
     memset(&packet,0,sizeof(packet));
     packet.magic=ADHOC_PACKET_MAGIC;
     packet.sequence=startSequence;
@@ -348,6 +354,8 @@ void adhoc_leave(void)
     startBroadcastFrames=0; startEvent=0; joinedEvent=0;
     startSequence=0; lastReceivedStartSequence=0;
     memset(remoteStartAck,0,sizeof(remoteStartAck));
+    memset(remoteSequence,0,sizeof(remoteSequence));
+    sequenceNo=0;
     memset(remotes,0,sizeof(remotes));
     memset(remoteMacs,0,sizeof(remoteMacs));
 }
