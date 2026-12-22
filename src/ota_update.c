@@ -26,7 +26,7 @@
 #define OTA_ROOT "ms0:/PSP/GAME/AmongUsSolo-PSP"
 #define OTA_CA_FILE OTA_ROOT "/data/roots.pem"
 #define OTA_ENTROPY_FILE OTA_ROOT "/data/entropy-seed.bin"
-#define OTA_RELEASE_API "https://api.github.com/repos/PSPDEVtemporaryaccount/AmongUsSolo-PSP/releases/latest"
+#define OTA_RELEASE_API "https://api.github.com/repos/PSPDEVtemporaryaccount/AmongUsSolo-PSP/releases?per_page=5"
 #define OTA_GAME_ASSET "AmongUsPSP-Game-EBOOT.PBP"
 #define OTA_HASH_ASSET "AmongUsPSP-Game-EBOOT.PBP.sha256"
 #define OTA_JSON_MAX 32768
