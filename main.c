@@ -95,6 +95,7 @@ static int taskProgress = 0;
 
 static float playerX = 255.0f;
 static float playerY = 68.0f;
+static int mapCameraInitialized = 0;
 
 static int win = 0;
 static unsigned int oldButtons = 0;
@@ -480,7 +481,6 @@ static int theSkeldTextureLoaded = 0;
 #define SKELD_CAMERA_ZOOM 1.45f
 static float mapCameraX = 0.0f;
 static float mapCameraY = 0.0f;
-static int mapCameraInitialized = 0;
 
 static void updateMapCamera(void)
 {
