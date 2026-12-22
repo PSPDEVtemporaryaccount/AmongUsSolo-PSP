@@ -429,7 +429,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=270.0f;playerY=110.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
+    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
     aiGame.bots[0].name = "JEB_";
@@ -1146,14 +1146,14 @@ static const WalkRect skeldWalkAreas[] = {
     {112,  83, 145, 128}  /* Upper Engine - Security */
 };
 
-static int skeldPointIsWalkable(float x, float y)
+static int skeldPointInsideWalkAreas(float x, float y)
 {
     unsigned int i;
     const unsigned int count =
         (unsigned int)(sizeof(skeldWalkAreas) / sizeof(skeldWalkAreas[0]));
 
-    if (x < 12.0f || x > SKELD_WORLD_W - 12.0f ||
-        y < 12.0f || y > SKELD_WORLD_H - 12.0f)
+    if (x < 8.0f || x > SKELD_WORLD_W - 8.0f ||
+        y < 8.0f || y > SKELD_WORLD_H - 8.0f)
         return 0;
 
     for (i = 0; i < count; ++i) {
@@ -1163,6 +1163,19 @@ static int skeldPointIsWalkable(float x, float y)
             return 1;
     }
     return 0;
+}
+
+static int skeldPointIsWalkable(float x, float y)
+{
+    /* Teste le centre et les quatre coins du volume du personnage. */
+    float cx = x + 18.0f;
+    float cy = y + 20.0f;
+
+    return skeldPointInsideWalkAreas(cx, cy) &&
+           skeldPointInsideWalkAreas(cx - 8.0f, cy - 8.0f) &&
+           skeldPointInsideWalkAreas(cx + 8.0f, cy - 8.0f) &&
+           skeldPointInsideWalkAreas(cx - 8.0f, cy + 8.0f) &&
+           skeldPointInsideWalkAreas(cx + 8.0f, cy + 8.0f);
 }
 
 /* Deplacement par axe : le personnage glisse le long des parois. */
