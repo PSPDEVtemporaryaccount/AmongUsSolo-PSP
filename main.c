@@ -1038,86 +1038,117 @@ static void drawRole(void)
 
 static const char *taskNames[TASK_COUNT] = {
     "REPARER LES FILS",
-    "CARTE MAGNETIQUE",
-    "DETRUIRE LES ASTEROIDES",
-    "PLEIN UPPER ENGINE",
-    "PLEIN LOWER ENGINE",
+    "CARTE MAGNETIQUE - ADMIN",
+    "ASTEROIDES - ARMEMENT",
+    "CARBURANT - UPPER ENGINE",
+    "CARBURANT - LOWER ENGINE",
     "DEMARRER LE REACTEUR",
-    "TELECHARGER LES DONNEES",
-    "VIDER LES DECHETS - STORAGE"
+    "DONNEES - WEAPONS / ADMIN",
+    "VIDER LES DECHETS - CAFETERIA / STORAGE"
 };
 
 static void drawTask(void)
 {
-    char buf[48];
+    char buf[64];
     int i;
-    rect(0, 0, SW, SH, RGB(8,17,31));
-    drawCentered(14, taskNames[taskIndex], RGB(255,255,255), 2);
+    rect(0,0,SW,SH,RGB(8,17,31));
+    drawCentered(12,taskNames[taskIndex],RGB(255,255,255),2);
 
-    if (taskIndex == TASK_WIRES) {
-        static const unsigned int wireColors[4] = {
-            RGB(235,65,65), RGB(70,220,110), RGB(75,145,255), RGB(250,210,65)
-        };
-        drawCentered(45, "RELIE CHAQUE COULEUR", RGB(255,220,90), 1);
-        for (i=0;i<4;i++) {
-            rect(38, 72+i*32, 54, 18, wireColors[i]);
-            rect(388, 72+i*32, 54, 18, wireColors[(i+taskProgress)%4]);
-            if (i < taskProgress) rect(105, 78+i*32, 270, 5, wireColors[i]);
+    if(taskIndex==TASK_WIRES) {
+        static const unsigned int wc[4]={RGB(235,65,65),RGB(70,220,110),RGB(75,145,255),RGB(250,210,65)};
+        int panel=taskProgress/4, local=taskProgress%4;
+        sprintf(buf,"PANNEAU %d/3 - FIL %d/4",panel+1,local+1);
+        drawCentered(39,buf,RGB(255,220,90),1);
+        for(i=0;i<4;i++) {
+            rect(38,66+i*34,54,18,wc[i]);
+            rect(388,66+i*34,54,18,wc[(i+panel)%4]);
+            if(i==taskInputIndex) {
+                rect(378,63+i*34,4,24,RGB(255,255,255));
+                rect(98,63+i*34,4,24,RGB(255,255,255));
+            }
+            if(i<local) rect(105,73+i*34,270,4,wc[i]);
         }
-        drawText(125, 222, "GAUCHE/DROITE : CHOISIR", RGB(220,235,255), 1);
-        drawText(145, 240, "X : CONNECTER", RGB(255,255,255), 1);
-    } else if (taskIndex == TASK_CARD) {
-        rect(88, 55, 304, 150, RGB(35,52,72));
-        rect(112, 78, 256, 105, RGB(190,205,214));
-        rect(127, 92, 54, 76, RGB(40,105,155));
-        rect(195, 106, 145, 7, RGB(70,80,95));
-        rect(195, 128, 120, 6, RGB(70,80,95));
-        rect(195, 150, 100, 6, RGB(70,80,95));
-        rect(110, 195, 260, 8, RGB(55,65,80));
-        rect(110 + taskInputIndex*22, 193, 22, 12, RGB(60,230,130));
-        drawCentered(224, "DEPLACE LA CARTE PUIS X AU BON MOMENT", RGB(230,240,250), 1);
-    } else if (taskIndex == TASK_ASTEROIDS) {
-        rect(35, 52, 410, 145, RGB(3,7,18));
-        for (i=0;i<7;i++) {
-            int x=65+((i*61+taskProgress*37)%340);
-            int y=65+((i*29+taskProgress*17)%105);
-            drawOval((float)x,(float)y,8+(i%3)*3,8+(i%3)*3,RGB(145+i*9,150+i*7,165+i*5));
+        drawCentered(218,"3 PANNEAUX - 4 CONNEXIONS CHACUN",RGB(220,235,255),1);
+        drawCentered(239,"GAUCHE/DROITE : FIL   X : RELIER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_CARD) {
+        rect(88,52,304,150,RGB(35,52,72));
+        rect(112,74,256,105,RGB(190,205,214));
+        rect(127,88,54,76,RGB(40,105,155));
+        rect(195,102,145,7,RGB(70,80,95));
+        rect(195,124,120,6,RGB(70,80,95));
+        rect(195,146,100,6,RGB(70,80,95));
+        rect(110,190,260,8,RGB(55,65,80));
+        rect(110+taskInputIndex*22,188,22,12,RGB(60,230,130));
+        drawCentered(218,"FAIS GLISSER LA CARTE A VITESSE REGULIERE",RGB(230,240,250),1);
+        drawCentered(238,"GAUCHE/DROITE : GLISSER   X : VALIDER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_ASTEROIDS) {
+        int target=(taskProgress*3+2)%7;
+        rect(28,48,424,154,RGB(3,7,18));
+        for(i=0;i<7;i++) {
+            int x=62+((i*61)%345), y=65+((i*29)%112);
+            drawOval((float)x,(float)y,9+(i%3)*3,9+(i%3)*3,
+                     i==target?RGB(245,190,80):RGB(145+i*9,150+i*7,165+i*5));
+            if(i==taskInputIndex) {
+                rect((float)(x-13),(float)(y-2),26,2,RGB(70,230,255));
+                rect((float)(x-1),(float)(y-13),2,26,RGB(70,230,255));
+            }
         }
-        rect(230, 115, 18, 18, RGB(70,220,255));
-        drawCentered(215, "CROIX : VISER   X : TIRER", RGB(220,240,255), 1);
-    } else if (taskIndex == TASK_FUEL_UPPER || taskIndex == TASK_FUEL_LOWER) {
-        rect(115, 55, 250, 145, RGB(35,50,62));
-        rect(205, 72, 70, 105, RGB(12,20,28));
-        rect(211, 166-taskProgress*24, 58, taskProgress*24, RGB(245,165,55));
-        rect(130, 185, 220, 8, RGB(60,70,80));
-        rect(130, 185, taskProgress*73, 8, RGB(70,220,120));
-        drawCentered(220, "MAINTIENS X POUR REMPLIR", RGB(230,240,250), 1);
-    } else if (taskIndex == TASK_REACTOR) {
-        rect(115, 55, 250, 145, RGB(35,48,68));
-        drawOval(200, 78, 80, 80, RGB(60,130,185));
-        drawOval(215, 93, 50, 50, RGB(15,25,40));
-        drawCentered(178, "SEQUENCE : HAUT DROITE BAS GAUCHE", RGB(255,220,100), 1);
-        drawCentered(218, "UTILISE LA CROIX DIRECTIONNELLE", RGB(225,235,250), 1);
+        sprintf(buf,"ASTEROIDES DETRUITS : %d/20",taskProgress);
+        drawCentered(213,buf,RGB(255,220,100),1);
+        drawCentered(235,"CROIX : VISER   X : TIRER SUR LA CIBLE",RGB(220,240,255),1);
+    } else if(taskIndex==TASK_FUEL_UPPER || taskIndex==TASK_FUEL_LOWER) {
+        rect(105,50,270,155,RGB(35,50,62));
+        if(taskProgress==0) {
+            drawCentered(83,"STORAGE",RGB(255,220,100),2);
+            drawCentered(122,"PRENDS LE BIDON DE CARBURANT",RGB(235,245,255),1);
+            drawCentered(151,"X : PRENDRE LE BIDON",RGB(80,230,150),1);
+        } else {
+            rect(205,68,70,105,RGB(12,20,28));
+            rect(211,166-taskTimer*2,58,taskTimer*2,RGB(245,165,55));
+            sprintf(buf,"REMPLISSAGE %d%%",taskTimer*100/45);
+            drawCentered(88,buf,RGB(255,220,100),1);
+            drawCentered(205,"MAINTIENS X POUR REMPLIR LE MOTEUR",RGB(230,240,250),1);
+        }
+    } else if(taskIndex==TASK_REACTOR) {
+        static const char *dirs[4]={"HAUT","DROITE","BAS","GAUCHE"};
+        static const int seq[15]={0,1, 2,0, 3,1,2, 0,3,1,2, 1,0,3,2};
+        int start=taskTimer*(taskTimer+1)/2;
+        rect(92,50,296,156,RGB(35,48,68));
+        sprintf(buf,"SEQUENCE %d/5",taskTimer+1);
+        drawCentered(67,buf,RGB(255,220,100),1);
+        for(i=0;i<taskTimer+1;i++) {
+            char d[16]; strcpy(d,dirs[seq[start+i]]);
+            drawText(125+(i%3)*78,100+(i/3)*28,d,RGB(100,220,255),1);
+        }
+        sprintf(buf,"REPETITION : %d/%d",taskInputIndex,taskTimer+1);
+        drawCentered(188,buf,RGB(255,255,255),1);
+        drawCentered(225,"REPRODUIS LA SEQUENCE AVEC LA CROIX",RGB(220,235,255),1);
     } else if(taskIndex==TASK_DOWNLOAD) {
-        rect(95, 62, 290, 120, RGB(30,45,65));
-        rect(120, 92, 240, 14, RGB(8,15,25));
-        rect(120, 92, taskProgress*80, 14, RGB(65,210,130));
-        drawCentered(132, "SERVEUR MIRA - TELECHARGEMENT", RGB(235,245,255), 1);
-        drawCentered(215, "X POUR LANCER / ACCELERER", RGB(230,240,250), 1);
+        rect(90,54,300,145,RGB(30,45,65));
+        if(taskProgress==0) {
+            drawCentered(90,"WEAPONS - TELECHARGEMENT",RGB(100,220,255),1);
+            drawCentered(140,"X : TELECHARGER LES DONNEES",RGB(255,255,255),1);
+        } else {
+            drawCentered(90,"ADMIN - ENVOI DES DONNEES",RGB(100,220,255),1);
+            drawCentered(140,"X : ENVOYER LES DONNEES",RGB(255,255,255),1);
+        }
+        rect(120,166,240,10,RGB(8,15,25));
+        rect(120,166,taskProgress?240:120,10,RGB(65,210,130));
+        drawCentered(220,taskProgress?"ETAPE 2/2":"ETAPE 1/2",RGB(230,240,250),1);
     } else {
-        rect(130, 55, 220, 145, RGB(40,55,70));
-        rect(165, 75, 150, 100, RGB(15,25,35));
-        rect(180, 90, 120, 70, RGB(95,110,120));
-        rect(190, 100, 100, 45-taskProgress*12, RGB(75,155,100));
-        drawCentered(215, "MAINTIENS X POUR VIDER LE BAC", RGB(230,240,250), 1);
+        rect(105,50,270,155,RGB(40,55,70));
+        drawCentered(82,taskProgress==0?"CAFETERIA - VIDE LA GOULOTTE":"STORAGE - TERMINE LE VIDAGE",RGB(255,220,100),1);
+        rect(175,105,130,62,RGB(15,25,35));
+        rect(185,115,110,42-taskTimer*42/45,RGB(75,155,100));
+        sprintf(buf,"ETAPE %d/2 - %d%%",taskProgress+1,taskTimer*100/45);
+        drawCentered(184,buf,RGB(230,240,250),1);
+        drawCentered(222,"MAINTIENS X POUR VIDER",RGB(255,255,255),1);
     }
-
-    sprintf(buf, "ETAPE %d", taskProgress);
-    drawText(12, 8, buf, RGB(100,245,160), 1);
-    drawCentered(252, "O : QUITTER", RGB(255,255,255), 1);
+    drawCentered(258,"O : QUITTER LA TACHE",RGB(255,255,255),1);
 }
 
 /* -------------------------------------------------- */
+/* REUNION/* -------------------------------------------------- */
 /* REUNION                                             */
 /* -------------------------------------------------- */
 
@@ -1411,21 +1442,35 @@ static const TaskPoint taskPoints[TASK_COUNT] = {
 
 static int nearTask(void)
 {
-    int i;
+    int i,found=-1;
     float best=1.0e30f;
-    int found=-1;
     for(i=0;i<TASK_COUNT;i++) {
-        float dx,dy;
-        if(completedTaskMask & (1u<<i)) continue;
-        dx=playerX-taskPoints[i].x; dy=playerY-taskPoints[i].y;
+        float tx=taskPoints[i].x,ty=taskPoints[i].y,dx,dy;
+        if(completedTaskMask&(1u<<i)) continue;
+        if(i==TASK_WIRES) {
+            static const float wx[3]={270,210,350},wy[3]={110,225,185};
+            int panel=taskProgress/4; if(panel>2)panel=2;
+            tx=wx[panel];ty=wy[panel];
+        } else if(i==TASK_FUEL_UPPER || i==TASK_FUEL_LOWER) {
+            if(taskProgress==0){tx=280;ty=230;}
+            else if(i==TASK_FUEL_UPPER){tx=110;ty=85;}
+            else {tx=110;ty=220;}
+        } else if(i==TASK_DOWNLOAD) {
+            if(taskProgress==0){tx=390;ty=80;}
+            else {tx=350;ty=185;}
+        } else if(i==TASK_EMPTY_TRASH) {
+            if(taskProgress==0){tx=270;ty=110;}
+            else {tx=280;ty=230;}
+        }
+        dx=playerX-tx;dy=playerY-ty;
         if(dx*dx+dy*dy<best && dx*dx+dy*dy<1700.0f) {
-            best=dx*dx+dy*dy; found=taskPoints[i].id;
+            best=dx*dx+dy*dy;found=i;
         }
     }
     return found;
 }
 
-static int nearSecurityConsole(void)
+static int nearSecurityConsole(void)static int nearSecurityConsole(void)
 {
     float dx=playerX-145.0f,dy=playerY-132.0f;
     return dx*dx+dy*dy<1300.0f;
@@ -1470,59 +1515,69 @@ static void finishCurrentTask(void)
 static void updateTaskInput(unsigned int buttons, unsigned int pressed)
 {
     if(taskIndex==TASK_WIRES) {
-        if(pressed&PSP_CTRL_LEFT) taskInputIndex=(taskInputIndex+3)%4;
-        if(pressed&PSP_CTRL_RIGHT) taskInputIndex=(taskInputIndex+1)%4;
+        static const int wireTarget[4]={1,0,3,2};
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+3)%4;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
         if(pressed&PSP_CTRL_CROSS) {
-            static const int wireTarget[4]={1,0,3,2};
-            if(taskInputIndex==wireTarget[taskProgress]) taskProgress++;
-            if(taskProgress>=4) finishCurrentTask();
+            if(taskInputIndex==wireTarget[taskProgress%4])taskProgress++;
+            if(taskProgress>=12)finishCurrentTask();
         }
     } else if(taskIndex==TASK_CARD) {
-        if(pressed&PSP_CTRL_LEFT) { if(taskInputIndex>0) taskInputIndex--; }
-        if(pressed&PSP_CTRL_RIGHT) { if(taskInputIndex<10) taskInputIndex++; }
+        if(pressed&PSP_CTRL_LEFT){if(taskInputIndex>0)taskInputIndex--;}
+        if(pressed&PSP_CTRL_RIGHT){if(taskInputIndex<10)taskInputIndex++;}
         if(pressed&PSP_CTRL_CROSS) {
-            if(taskInputIndex>=4 && taskInputIndex<=6) finishCurrentTask();
+            if(taskInputIndex>=4&&taskInputIndex<=6)finishCurrentTask();
             else taskInputIndex=0;
         }
     } else if(taskIndex==TASK_ASTEROIDS) {
-        if(pressed&(PSP_CTRL_UP|PSP_CTRL_RIGHT)) taskInputIndex=(taskInputIndex+1)%7;
-        if(pressed&(PSP_CTRL_DOWN|PSP_CTRL_LEFT)) taskInputIndex=(taskInputIndex+6)%7;
-        if(pressed&PSP_CTRL_CROSS) {
+        int target=(taskProgress*3+2)%7;
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+6)%7;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%7;
+        if(pressed&PSP_CTRL_UP)taskInputIndex=(taskInputIndex+6)%7;
+        if(pressed&PSP_CTRL_DOWN)taskInputIndex=(taskInputIndex+1)%7;
+        if((pressed&PSP_CTRL_CROSS)&&taskInputIndex==target) {
             taskProgress++;
-            if(taskProgress>=5) finishCurrentTask();
+            if(taskProgress>=20)finishCurrentTask();
         }
     } else if(taskIndex==TASK_FUEL_UPPER || taskIndex==TASK_FUEL_LOWER) {
-        if(buttons&PSP_CTRL_CROSS) {
-            if(++taskTimer>=45) { taskProgress=3; finishCurrentTask(); }
-            else taskProgress=taskTimer/15;
-        } else if(taskTimer>0 && taskTimer<45) {
-            taskTimer=0; taskProgress=0;
-        }
+        if(taskProgress==0) {
+            if(pressed&PSP_CTRL_CROSS)taskProgress=1; /* Prendre le bidon a Storage. */
+        } else if(buttons&PSP_CTRL_CROSS) {
+            if(++taskTimer>=45)finishCurrentTask();
+        } else taskTimer=0;
     } else if(taskIndex==TASK_REACTOR) {
-        static const unsigned int sequence[4]={PSP_CTRL_UP,PSP_CTRL_RIGHT,PSP_CTRL_DOWN,PSP_CTRL_LEFT};
+        static const unsigned int keys[4]={PSP_CTRL_UP,PSP_CTRL_RIGHT,PSP_CTRL_DOWN,PSP_CTRL_LEFT};
+        static const int seq[15]={0,1,2,0,3,1,2,0,3,1,2,1,0,3,2};
+        int start=taskTimer*(taskTimer+1)/2;
         if(pressed&(PSP_CTRL_UP|PSP_CTRL_RIGHT|PSP_CTRL_DOWN|PSP_CTRL_LEFT)) {
-            unsigned int wanted=sequence[taskProgress&3];
-            if(pressed&wanted) {
-                taskProgress++;
-                if(taskProgress>=8) finishCurrentTask();
-            } else taskProgress=0;
+            int expected=seq[start+taskInputIndex];
+            if(pressed&keys[expected]) {
+                taskInputIndex++;
+                if(taskInputIndex>=taskTimer+1) {
+                    taskTimer++;
+                    taskInputIndex=0;
+                    if(taskTimer>=5)finishCurrentTask();
+                }
+            } else taskInputIndex=0;
         }
     } else if(taskIndex==TASK_DOWNLOAD) {
         if(pressed&PSP_CTRL_CROSS) {
-            if(taskProgress<3) taskProgress++;
-            if(taskProgress>=3) finishCurrentTask();
+            if(taskProgress==0)taskProgress=1; /* Download a Weapons. */
+            else finishCurrentTask();          /* Upload a Admin. */
         }
     } else if(taskIndex==TASK_EMPTY_TRASH) {
         if(buttons&PSP_CTRL_CROSS) {
-            if(++taskTimer>=45) { taskProgress=3; finishCurrentTask(); }
-            else taskProgress=taskTimer/15;
-        } else if(taskTimer>0 && taskTimer<45) {
-            taskTimer=0; taskProgress=0;
-        }
+            if(++taskTimer>=45) {
+                taskTimer=0;
+                taskProgress++;
+                if(taskProgress>=2)finishCurrentTask();
+            }
+        } else taskTimer=0;
     }
 }
 
 /* -------------------------------------------------- */
+/* COMMANDES/* -------------------------------------------------- */
 /* COMMANDES                                           */
 /* -------------------------------------------------- */
 
