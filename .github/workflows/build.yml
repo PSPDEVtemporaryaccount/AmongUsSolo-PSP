@@ -176,7 +176,9 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    if: github.ref == 'refs/heads/feature/0.6.0-integrated-systems'
+    # Publication uniquement lorsqu'un tag de version est pousse.
+    # Les commits de travail ne remplacent plus une Release stable existante.
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: archive
     runs-on: ubuntu-latest
     permissions:
@@ -197,25 +199,20 @@ jobs:
       - name: Publish stable release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.8
+          tag_name: ${{ github.ref_name }}
           target_commitish: feature/0.6.0-integrated-systems
-          name: Among Us PSP 0.5.8 - Stable
+          name: Among Us PSP ${{ github.ref_name }} - Stable
+          body: |
+            Version stable de Among Us PSP.
+
+            Modifications :
+            - Menu principal retravaille.
+            - Carte The Skeld avec camera suiveuse fluide.
+            - Zones de marche et hitboxes des murs/couloirs.
+            - Sprites des equipiers redessines avec visiere, sac, bottes et animation.
           files: |
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP.sha256
             AmongUsPSP-A-B-Install.zip
           draft: false
           prerelease: false
-
-      - name: Publish OTA test pre-release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.5.9
-          target_commitish: feature/0.6.0-integrated-systems
-          name: Among Us PSP 0.5.9 - OTA Test
-          body: "Pre-release de test OTA : installer d'abord la version stable 0.5.8, puis lancer la mise a jour depuis Parametres > OTA."
-          files: |
-            release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
-            release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP.sha256
-          draft: false
-          prerelease: true
