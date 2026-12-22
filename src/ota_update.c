@@ -1,6 +1,7 @@
 #include "ota_update.h"
 #include "ota_boot.h"
 #include "tilefinch/psp_entropy.h"
+#include "psp_systemctrl_stubs.h"
 
 #include <curl/curl.h>
 #include <pspkernel.h>
