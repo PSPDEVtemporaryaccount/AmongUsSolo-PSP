@@ -1117,8 +1117,7 @@ static void drawTask(void)
         sprintf(buf,"SEQUENCE %d/5",taskTimer+1);
         drawCentered(67,buf,RGB(255,220,100),1);
         for(i=0;i<taskTimer+1;i++) {
-            char d[16]; strcpy(d,dirs[seq[start+i]]);
-            drawText(125+(i%3)*78,100+(i/3)*28,d,RGB(100,220,255),1);
+            drawText(125+(i%3)*78,100+(i/3)*28,dirs[seq[start+i]],RGB(100,220,255),1);
         }
         sprintf(buf,"REPETITION : %d/%d",taskInputIndex,taskTimer+1);
         drawCentered(188,buf,RGB(255,255,255),1);
@@ -1515,7 +1514,6 @@ static void finishCurrentTask(void)
 static void updateTaskInput(unsigned int buttons, unsigned int pressed)
 {
     if(taskIndex==TASK_WIRES) {
-        static const int wireTarget[4]={1,0,3,2};
         if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+3)%4;
         if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
         if(pressed&PSP_CTRL_CROSS) {
