@@ -18,8 +18,8 @@ typedef struct {
     unsigned int sequence;
     unsigned char type;
     unsigned char color;
-    unsigned char x;
-    unsigned char y;
+    unsigned short x;
+    unsigned short y;
     char name[24];
 } AdhocPacket;
 
@@ -37,6 +37,7 @@ static int lastError;
 static int joinedEvent;
 static int startEvent;
 static int frameCounter;
+static int startBroadcastFrames;
 static unsigned int sequenceNo;
 static unsigned char localMac[8];
 static char localName[24] = "CREWMATE";
@@ -246,14 +247,21 @@ void adhoc_update(int x, int y, int color)
         }
     }
 
+    if (startBroadcastFrames > 0 && (frameCounter % 12)==0) {
+        memset(&packet,0,sizeof(packet));
+        packet.magic=ADHOC_PACKET_MAGIC;
+        packet.type=ADHOC_PACKET_START;
+        sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
+        startBroadcastFrames--;
+    }
     if ((frameCounter++ % 6)==0) {
         memset(&packet,0,sizeof(packet));
         packet.magic=ADHOC_PACKET_MAGIC;
         packet.sequence=++sequenceNo;
         packet.type=ADHOC_PACKET_STATE;
         packet.color=(unsigned char)(color%10);
-        packet.x=(unsigned char)(x<0?0:(x>255?255:x));
-        packet.y=(unsigned char)(y<0?0:(y>255?255:y));
+        packet.x=(unsigned short)(x<0?0:(x>65535?65535:x));
+        packet.y=(unsigned short)(y<0?0:(y>65535?65535:y));
         strncpy(packet.name,localName,sizeof(packet.name)-1);
         sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
     }
@@ -264,6 +272,7 @@ void adhoc_start_game(void)
     unsigned char broadcast[6]={255,255,255,255,255,255};
     AdhocPacket packet;
     if (!hostMode || pdpId<0) return;
+    startBroadcastFrames=60;
     memset(&packet,0,sizeof(packet));
     packet.magic=ADHOC_PACKET_MAGIC;
     packet.type=ADHOC_PACKET_START;
