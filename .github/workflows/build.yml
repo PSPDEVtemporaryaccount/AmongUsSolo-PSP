@@ -60,11 +60,11 @@ jobs:
         shell: bash
         run: |
           VERSION="$(echo "$GITHUB_REF_NAME" | sed 's/^v//')"
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.6.0; fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.6.2; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
-          OTA_TEST_BUILD=0
-          if [ "$GITHUB_REF_NAME" = "v0.6.2" ]; then OTA_TEST_BUILD=1; fi
-          echo "OTA_TEST_BUILD=$OTA_TEST_BUILD" >> "$GITHUB_ENV"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          echo "OTA_TEST_VERSION=$MAJOR.$MINOR.$((PATCH + 1))" >> "$GITHUB_ENV"
+          echo "OTA_TEST_BUILD=1" >> "$GITHUB_ENV"
 
       - name: Download pinned transport archives
         uses: actions/download-artifact@v4
@@ -91,12 +91,12 @@ jobs:
         run: |
           set -eu
           make clean
-          make VERSION=0.6.1 OTA_TEST_BUILD=0
+          make VERSION="$AMONGUS_VERSION" OTA_TEST_BUILD=0
           mkdir -p release-assets/stable release-assets/ota-test
           cp EBOOT.PBP release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
           (cd release-assets/stable && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
           make clean
-          make VERSION=0.6.2 OTA_TEST_BUILD=1
+          make VERSION="$OTA_TEST_VERSION" OTA_TEST_BUILD=1
           cp EBOOT.PBP release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
           (cd release-assets/ota-test && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
           cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP EBOOT.PBP
@@ -199,17 +199,17 @@ jobs:
       - name: Publish stable release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.6.1
+          tag_name: v0.6.2
           target_commitish: feature/0.6.0-integrated-systems
-          name: Among Us PSP 0.6.1 - Stable
+          name: Among Us PSP 0.6.2 - Stable
           body: |
             Version stable de Among Us PSP.
 
             Modifications :
-            - Menu principal retravaille.
-            - Carte The Skeld avec camera suiveuse fluide.
-            - Zones de marche et hitboxes des murs/couloirs.
-            - Sprites des equipiers redessines avec visiere, sac, bottes et animation.
+            - Dix nouveaux mini-jeux de tâches illustrés : distributeur, alignement moteur, filtre O2, boucliers, direction, manifolds, échantillons, scan médical, navigation et dérivation d'énergie.
+            - Huit tâches déjà présentes améliorées et conservées.
+            - Progression de tâches intégrée à la carte The Skeld.
+            - Visuels PSP dessinés en temps réel, sans dépendance à des images externes pour les mini-jeux.
           files: |
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP.sha256
