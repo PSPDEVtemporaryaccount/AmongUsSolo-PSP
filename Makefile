@@ -1,6 +1,6 @@
 
 TARGET = AmongUsPSP
-OBJS = main.o src/ai.o src/voice_engine.o src/ota_boot.o src/ota_update.o
+OBJS = main.o src/ai.o src/voice_engine.o src/ota_boot.o src/ota_update.o systemctrl_user_imports.o
 
 INCDIR = ./src
 VERSION ?= 0.5.6
