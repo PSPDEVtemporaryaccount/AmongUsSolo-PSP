@@ -989,9 +989,12 @@ static void drawMap(void)
             sabotageType==SABOTAGE_O2 ? "O2" :
             sabotageType==SABOTAGE_LIGHTS ? "LUMIERES" : "COMMUNICATIONS";
         drawCentered(34, "SABOTAGE EN COURS - REPARATION !", RGB(255,70,70), 1);
+        char timerLabel[32];
+        sprintf(timerLabel,"TEMPS %02d",sabotageTimer);
         drawCentered(48, label, RGB(255,210,90), 1);
-        rect(8, 60, 105, 5, RGB(60,30,30));
-        rect(8, 60, 105.0f*sabotageRepairProgress/3.0f, 5, RGB(255,80,65));
+        drawCentered(62, timerLabel, RGB(255,110,90), 1);
+        rect(8, 74, 105, 5, RGB(60,30,30));
+        rect(8, 74, 105.0f*sabotageRepairProgress/3.0f, 5, RGB(255,80,65));
     }
     if(playerInVent) {
         char ventLabel[40];
@@ -1147,8 +1150,10 @@ static void drawCameras(void)
         if(!aiGame.bots[i].alive)continue;
         botPosition(i,&bx,&by);
         if(aiGame.bots[i].room==selectedCamera)
-            drawOval(210+(i%5)*12,174,9,9,skins[(i+2)%10]);
+            drawOval(worldToScreenX(bx),worldToScreenY(by),9,9,skins[(i+2)%10]);
     }
+    if(aiGame.human_alive && playerRoom==selectedCamera)
+        drawOval(worldToScreenX(playerX),worldToScreenY(playerY),11,11,skins[skin]);
     drawCentered(250,"GAUCHE/DROITE : CHANGER   O : QUITTER",RGB(255,255,255),1);
 }
 
