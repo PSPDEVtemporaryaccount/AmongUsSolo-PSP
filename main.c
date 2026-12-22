@@ -82,6 +82,16 @@ enum {
     TASK_REACTOR,
     TASK_DOWNLOAD,
     TASK_EMPTY_TRASH,
+    TASK_CALIBRATE,
+    TASK_ALIGN_ENGINE,
+    TASK_CLEAN_O2,
+    TASK_PRIME_SHIELDS,
+    TASK_STABILIZE_STEERING,
+    TASK_UNLOCK_MANIFOLDS,
+    TASK_INSPECT_SAMPLE,
+    TASK_SUBMIT_SCAN,
+    TASK_CHART_COURSE,
+    TASK_DIVERT_POWER,
     TASK_COUNT
 };
 
@@ -925,8 +935,8 @@ static void drawMap(void)
 
     /* Les taches non terminees sont signalees directement sur la carte. */
     if(role==ROLE_CREWMATE) {
-        static const float tx[TASK_COUNT]={190,335,380,100,100,45,335,290};
-        static const float ty[TASK_COUNT]={205,170,55,60,205,135,155,225};
+        static const float tx[TASK_COUNT]={190,335,380,100,100,45,335,290,210,100,45,380,390,210,280,280,390,210};
+        static const float ty[TASK_COUNT]={205,170,55,60,205,135,155,225,225,60,135,205,55,225,75,75,55,225};
         int t;
         for(t=0;t<TASK_COUNT;t++) if(!(completedTaskMask&(1u<<t))) {
             float sx=worldToScreenX(tx[t]), sy=worldToScreenY(ty[t]);
@@ -1044,7 +1054,17 @@ static const char *taskNames[TASK_COUNT] = {
     "CARBURANT - LOWER ENGINE",
     "DEMARRER LE REACTEUR",
     "DONNEES - WEAPONS / ADMIN",
-    "VIDER LES DECHETS - CAFETERIA / STORAGE"
+    "VIDER LES DECHETS - CAFETERIA / STORAGE",
+    "CALIBRER LE DISTRIBUTEUR",
+    "ALIGNER LE MOTEUR",
+    "NETTOYER LE FILTRE O2",
+    "ACTIVER LES BOUCLIERS",
+    "STABILISER LA DIRECTION",
+    "DEVERROUILLER LES MANIFOLD",
+    "INSPECTER LES ECHANTILLONS",
+    "ENVOYER LE SCAN MEDICAL",
+    "TRACER LA ROUTE",
+    "REDIRIGER L'ENERGIE"
 };
 
 static void drawTask(void)
@@ -1134,7 +1154,7 @@ static void drawTask(void)
         rect(120,166,240,10,RGB(8,15,25));
         rect(120,166,taskProgress?240:120,10,RGB(65,210,130));
         drawCentered(220,taskProgress?"ETAPE 2/2":"ETAPE 1/2",RGB(230,240,250),1);
-    } else {
+    } else if(taskIndex==TASK_EMPTY_TRASH) {
         rect(105,50,270,155,RGB(40,55,70));
         drawCentered(82,taskProgress==0?"CAFETERIA - VIDE LA GOULOTTE":"STORAGE - TERMINE LE VIDAGE",RGB(255,220,100),1);
         rect(175,105,130,62,RGB(15,25,35));
@@ -1142,6 +1162,119 @@ static void drawTask(void)
         sprintf(buf,"ETAPE %d/2 - %d%%",taskProgress+1,taskTimer*100/45);
         drawCentered(184,buf,RGB(230,240,250),1);
         drawCentered(222,"MAINTIENS X POUR VIDER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_CALIBRATE) {
+        int target=(taskProgress*3+1)%4;
+        drawCentered(43,"AJUSTE LES 4 CONTACTS",RGB(150,225,255),1);
+        drawOval(190,72,100,100,RGB(35,55,78));
+        drawOval(202,84,76,76,RGB(8,18,32));
+        for(i=0;i<4;i++) {
+            int x=218+(i%2)*44,y=96+(i/2)*44;
+            drawOval(x,y,18,18,i==target?RGB(80,230,150):RGB(100,125,150));
+            if(i==taskInputIndex)rect(x-3,y+8,24,3,RGB(255,255,255));
+        }
+        sprintf(buf,"CONTACTS CALIBRES : %d/3",taskProgress);
+        drawCentered(194,buf,RGB(255,220,100),1);
+        drawCentered(225,"GAUCHE/DROITE : CHOISIR   X : CALIBRER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_ALIGN_ENGINE) {
+        int offset=(taskTimer/3)%9-4;
+        rect(70,62,340,125,RGB(28,43,58));
+        rect(105,112,270,18,RGB(8,16,26));
+        rect(230+offset*22,103,20,36,RGB(255,190,75));
+        rect(235,96,10,50,RGB(80,220,150));
+        drawCentered(77,taskProgress==0?"UPPER ENGINE":"LOWER ENGINE",RGB(130,220,255),1);
+        sprintf(buf,"ALIGNEMENT : %d/2",taskProgress);
+        drawCentered(193,buf,RGB(255,220,100),1);
+        drawCentered(222,"X QUAND LE REPERE EST AU CENTRE",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_CLEAN_O2) {
+        rect(45,55,390,145,RGB(22,37,48));
+        rect(65,75,350,105,RGB(8,17,26));
+        for(i=0;i<8;i++) {
+            int x=88+(i%4)*94,y=94+(i/4)*55;
+            int removed=(taskProgress>i);
+            if(!removed)drawOval(x,y,18,18,(i==taskInputIndex)?RGB(255,220,90):RGB(130,160,175));
+            if(i==taskInputIndex&&!removed){rect(x-5,y+8,28,2,RGB(80,230,255));}
+        }
+        sprintf(buf,"DEBRIS RETIRES : %d/8",taskProgress);
+        drawCentered(211,buf,RGB(255,220,100),1);
+        drawCentered(235,"CROIX : SELECTIONNER UN DEBRIS",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_PRIME_SHIELDS) {
+        rect(85,55,310,145,RGB(25,42,60));
+        drawCentered(67,"PANNEAU DE BOUCLIERS",RGB(140,225,255),1);
+        for(i=0;i<7;i++) {
+            int x=118+(i%4)*68,y=102+(i/4)*55;
+            drawOval(x,y,28,28,i<taskProgress?RGB(60,220,140):RGB(60,75,95));
+            drawOval(x+7,y+7,14,14,i<taskProgress?RGB(190,255,220):RGB(25,35,48));
+            if(i==taskInputIndex)rect(x-3,y+32,34,3,RGB(255,255,255));
+        }
+        sprintf(buf,"BOUCLIERS ACTIFS : %d/7",taskProgress);
+        drawCentered(205,buf,RGB(255,220,100),1);
+        drawCentered(230,"GAUCHE/DROITE : CHOISIR   X : ACTIVER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_STABILIZE_STEERING) {
+        rect(70,62,340,130,RGB(25,42,58));
+        rect(105,118,270,8,RGB(8,16,26));
+        rect(235,93,10,58,RGB(65,210,150));
+        rect(110+taskInputIndex*25,105,18,34,RGB(255,190,70));
+        drawCentered(80,"CENTRE LE CURSEUR",RGB(140,225,255),1);
+        sprintf(buf,"POSITION : %d/8",taskInputIndex);
+        drawCentered(181,buf,RGB(255,220,100),1);
+        drawCentered(222,"GAUCHE/DROITE : AJUSTER   X : VERROUILLER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_UNLOCK_MANIFOLDS) {
+        rect(75,55,330,145,RGB(24,40,58));
+        drawCentered(68,"SEQUENCE DES MANIFOLDS",RGB(140,225,255),1);
+        for(i=0;i<10;i++) {
+            int x=103+(i%5)*57,y=98+(i/5)*48;
+            rect(x,y,43,30,i<taskProgress?RGB(50,175,110):(i==taskInputIndex?RGB(235,180,65):RGB(65,85,110)));
+            sprintf(buf,"%d",i+1);drawText(x+17,y+10,buf,RGB(255,255,255),1);
+        }
+        sprintf(buf,"VERROUILLES : %d/10",taskProgress);
+        drawCentered(205,buf,RGB(255,220,100),1);
+        drawCentered(230,"GAUCHE/DROITE : NUMERO   X : VALIDER",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_INSPECT_SAMPLE) {
+        rect(145,62,190,128,RGB(35,50,68));
+        rect(207,85,66,95,RGB(180,205,220));
+        rect(213,105,54,64,RGB(35,120,165));
+        drawOval(225,145-(taskTimer%35),10,10,RGB(190,245,255));
+        drawOval(244,125+(taskTimer%27),7,7,RGB(210,250,255));
+        rect(202,78,76,8,RGB(95,115,135));
+        drawCentered(48,"ANALYSE EN COURS",RGB(140,225,255),1);
+        sprintf(buf,"TEMPS : %d%%",taskTimer>90?100:taskTimer*100/90);
+        drawCentered(197,buf,RGB(255,220,100),1);
+        drawCentered(229,taskTimer>=90?"X : INSPECTER":"ATTENDS LA FIN DE L'ANALYSE",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_SUBMIT_SCAN) {
+        rect(95,65,290,120,RGB(25,42,58));
+        drawCentered(80,"TERMINAL MEDICAL",RGB(140,225,255),1);
+        for(i=0;i<5;i++) {
+            int y=105+i*15;
+            rect(125,y,230,6,RGB(8,16,26));
+            rect(125,y,((taskTimer+i*13)%31)*7,6,i==taskInputIndex?RGB(70,225,150):RGB(70,140,190));
+        }
+        sprintf(buf,"PAQUET %d/5",taskProgress+1);
+        drawCentered(195,buf,RGB(255,220,100),1);
+        drawCentered(228,"X : ENVOYER LE PAQUET",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_CHART_COURSE) {
+        rect(55,58,370,145,RGB(5,15,28));
+        drawCentered(72,"NAVIGATION - TRACER LA ROUTE",RGB(140,225,255),1);
+        rect(90,95,300,88,RGB(12,28,45));
+        for(i=0;i<4;i++) {
+            int x=125+i*72,y=133+(i%2)*22;
+            drawOval(x,y,13,13,i<taskProgress?RGB(65,220,145):RGB(90,125,160));
+            if(i==taskProgress&&taskProgress<4)rect(x-5,y+16,23,3,RGB(255,220,80));
+        }
+        sprintf(buf,"POINTS DE PASSAGE : %d/4",taskProgress);
+        drawCentered(211,buf,RGB(255,220,100),1);
+        drawCentered(234,"X : CONFIRMER LE POINT SUIVANT",RGB(255,255,255),1);
+    } else if(taskIndex==TASK_DIVERT_POWER) {
+        rect(55,55,370,150,RGB(22,38,55));
+        drawCentered(70,taskProgress==0?"ELECTRICAL - SOURCE":"DESTINATION - SHIELDS",RGB(140,225,255),1);
+        for(i=0;i<4;i++) {
+            int x=93+i*80;
+            rect(x,112,42,36,i==taskInputIndex?RGB(235,185,65):RGB(55,80,105));
+            drawOval(x+13,123,16,16,i==taskProgress?RGB(70,220,145):RGB(25,38,52));
+            if(i<3)rect(x+42,127,38,5,RGB(80,140,175));
+        }
+        sprintf(buf,"ETAPE %d/2",taskProgress+1);
+        drawCentered(190,buf,RGB(255,220,100),1);
+        drawCentered(225,"GAUCHE/DROITE : CIRCUIT   X : VALIDER",RGB(255,255,255),1);
     }
     drawCentered(258,"O : QUITTER LA TACHE",RGB(255,255,255),1);
 }
@@ -1435,8 +1568,11 @@ typedef struct { float x,y; int id; } TaskPoint;
 static const TaskPoint taskPoints[TASK_COUNT] = {
     {190,205,TASK_WIRES}, {335,170,TASK_CARD}, {380,55,TASK_ASTEROIDS},
     {100,60,TASK_FUEL_UPPER}, {100,205,TASK_FUEL_LOWER},
-    {45,135,TASK_REACTOR}, {335,155,TASK_DOWNLOAD},
-    {290,225,TASK_EMPTY_TRASH}
+    {45,135,TASK_REACTOR}, {335,155,TASK_DOWNLOAD}, {290,225,TASK_EMPTY_TRASH},
+    {210,225,TASK_CALIBRATE}, {100,60,TASK_ALIGN_ENGINE}, {45,135,TASK_CLEAN_O2},
+    {380,205,TASK_PRIME_SHIELDS}, {390,55,TASK_STABILIZE_STEERING},
+    {210,225,TASK_UNLOCK_MANIFOLDS}, {280,75,TASK_INSPECT_SAMPLE},
+    {280,75,TASK_SUBMIT_SCAN}, {390,55,TASK_CHART_COURSE}, {210,225,TASK_DIVERT_POWER}
 };
 
 static int nearTask(void)
@@ -1460,6 +1596,10 @@ static int nearTask(void)
         } else if(i==TASK_EMPTY_TRASH) {
             if(taskProgress==0){tx=270;ty=110;}
             else {tx=280;ty=230;}
+        } else if(i==TASK_ALIGN_ENGINE) {
+            tx=taskProgress==0?100:100; ty=taskProgress==0?60:205;
+        } else if(i==TASK_DIVERT_POWER) {
+            tx=taskProgress==0?210:380; ty=taskProgress==0?225:205;
         }
         dx=playerX-tx;dy=playerY-ty;
         if(dx*dx+dy*dy<best && dx*dx+dy*dy<1700.0f) {
@@ -1569,12 +1709,46 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
         }
     } else if(taskIndex==TASK_EMPTY_TRASH) {
         if(buttons&PSP_CTRL_CROSS) {
-            if(++taskTimer>=45) {
-                taskTimer=0;
-                taskProgress++;
-                if(taskProgress>=2)finishCurrentTask();
-            }
+            if(++taskTimer>=45) { taskTimer=0; taskProgress++; if(taskProgress>=2)finishCurrentTask(); }
         } else taskTimer=0;
+    } else if(taskIndex==TASK_CALIBRATE) {
+        int target=(taskProgress*3+1)%4;
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+3)%4;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
+        if((pressed&PSP_CTRL_CROSS)&&taskInputIndex==target){if(++taskProgress>=3)finishCurrentTask();}
+    } else if(taskIndex==TASK_ALIGN_ENGINE) {
+        if(pressed&PSP_CTRL_CROSS) { if(taskTimer%9>=3&&taskTimer%9<=5){taskProgress++;taskTimer=0;if(taskProgress>=2)finishCurrentTask();} }
+        else taskTimer++;
+    } else if(taskIndex==TASK_CLEAN_O2) {
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+7)%8;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%8;
+        if(pressed&PSP_CTRL_UP)taskInputIndex=(taskInputIndex+4)%8;
+        if(pressed&PSP_CTRL_DOWN)taskInputIndex=(taskInputIndex+4)%8;
+        if(pressed&PSP_CTRL_CROSS) { if(taskInputIndex==taskProgress){taskProgress++;if(taskProgress>=8)finishCurrentTask();} }
+    } else if(taskIndex==TASK_PRIME_SHIELDS) {
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+6)%7;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%7;
+        if(pressed&PSP_CTRL_CROSS) { if(taskInputIndex==taskProgress){taskProgress++;taskInputIndex=taskProgress%7;if(taskProgress>=7)finishCurrentTask();} }
+    } else if(taskIndex==TASK_STABILIZE_STEERING) {
+        if(pressed&PSP_CTRL_LEFT&&taskInputIndex>0)taskInputIndex--;
+        if(pressed&PSP_CTRL_RIGHT&&taskInputIndex<8)taskInputIndex++;
+        if(pressed&PSP_CTRL_CROSS) { if(taskInputIndex==4)finishCurrentTask(); }
+    } else if(taskIndex==TASK_UNLOCK_MANIFOLDS) {
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+9)%10;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%10;
+        if(pressed&PSP_CTRL_CROSS) { if(taskInputIndex==taskProgress){taskProgress++;if(taskProgress>=10)finishCurrentTask();} }
+    } else if(taskIndex==TASK_INSPECT_SAMPLE) {
+        if(taskTimer<90)taskTimer++;
+        else if(pressed&PSP_CTRL_CROSS)finishCurrentTask();
+    } else if(taskIndex==TASK_SUBMIT_SCAN) {
+        if(taskTimer<1000)taskTimer++;
+        if(pressed&PSP_CTRL_CROSS) { if((taskTimer%31)>=12&&(taskTimer%31)<=19){taskProgress++;if(taskProgress>=5)finishCurrentTask();} }
+    } else if(taskIndex==TASK_CHART_COURSE) {
+        if(pressed&PSP_CTRL_CROSS){taskProgress++;if(taskProgress>=4)finishCurrentTask();}
+    } else if(taskIndex==TASK_DIVERT_POWER) {
+        if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+3)%4;
+        if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
+        if(pressed&PSP_CTRL_CROSS) { if((taskProgress==0&&taskInputIndex==1)||(taskProgress==1&&taskInputIndex==2)){taskProgress++;taskInputIndex=0;if(taskProgress>=2)finishCurrentTask();} }
     }
 }
 
