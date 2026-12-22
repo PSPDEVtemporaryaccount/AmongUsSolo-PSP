@@ -297,34 +297,48 @@ static void drawCrewmatePose(float x, float y, unsigned int color,
     float bob = moving && ((phase & 7) >= 4) ? 1.0f : 0.0f;
     float top = y - bob;
 
-    /* Ombre. */
-    drawOval(x + 4, y + 34, 30, 5, RGB(8,13,22));
+    /* Ombre au sol : le personnage se detache de la carte. */
+    drawOval(x + 2, y + 35, 36, 5, RGB(5,9,16));
 
-    /* Sac a dos, place derriere le corps et visible sur le cote gauche. */
-    drawOval(x - 1, top + 14, 12, 21, RGB(12,25,36));
-    drawOval(x + 1, top + 16, 9, 17, color);
+    /* Sac a dos : volume rectangulaire arrondi, bien distinct du corps. */
+    drawOval(x - 2, top + 13, 13, 21, RGB(8,18,29));
+    rect(x + 2, top + 17, 7, 13, RGB(8,18,29));
+    drawOval(x, top + 14, 10, 17, color);
+    rect(x + 3, top + 18, 5, 10, color);
+    drawOval(x + 1, top + 15, 3, 5, RGB(255,255,255) & 0x55FFFFFF);
 
-    /* Jambes courtes et bien separees, sous la combinaison. */
-    drawOval(x + 6.0f - step, top + 27, 11, 12, RGB(12,25,36));
-    drawOval(x + 7.0f - step, top + 28, 9, 10, color);
-    drawOval(x + 20.0f + step, top + 27, 11, 12, RGB(12,25,36));
-    drawOval(x + 21.0f + step, top + 28, 9, 10, color);
+    /* Deux bottes separees, avec contour sombre et semelle. */
+    drawOval(x + 5.0f - step, top + 27, 13, 13, RGB(7,15,25));
+    drawOval(x + 19.0f + step, top + 27, 13, 13, RGB(7,15,25));
+    drawOval(x + 7.0f - step, top + 28, 10, 10, color);
+    drawOval(x + 21.0f + step, top + 28, 10, 10, color);
+    rect(x + 8.0f - step, top + 36, 8, 2, RGB(5,12,20));
+    rect(x + 22.0f + step, top + 36, 8, 2, RGB(5,12,20));
 
-    /* Silhouette principale : un seul volume arrondi, pas de tete separee. */
-    drawOval(x + 4, top + 3, 29, 30, RGB(10,22,32));
-    drawOval(x + 6, top + 4, 25, 27, color);
+    /*
+     * Combinaison : dome superieur, flancs verticaux et bas arrondi.
+     * Cette construction donne une vraie silhouette de personnage,
+     * au lieu d'une simple ellipse/forme de haricot.
+     */
+    drawOval(x + 5, top + 1, 29, 22, RGB(5,15,25));
+    rect(x + 5, top + 11, 29, 16, RGB(5,15,25));
+    drawOval(x + 5, top + 20, 29, 14, RGB(5,15,25));
 
-    /* Epaule droite et bras integre a la silhouette. */
-    drawOval(x + 25, top + 17, 8, 13, RGB(10,22,32));
-    drawOval(x + 26, top + 18, 6, 10, color);
+    drawOval(x + 7, top + 3, 25, 18, color);
+    rect(x + 7, top + 12, 25, 14, color);
+    drawOval(x + 7, top + 21, 25, 10, color);
 
-    /* Visiere large, horizontale, avec contour et reflets. */
-    drawOval(x + 13, top + 10, 23, 15, RGB(8,27,42));
-    drawOval(x + 14, top + 11, 20, 12, RGB(91,169,199));
-    drawOval(x + 16, top + 12, 14, 5, RGB(190,232,247));
-    drawOval(x + 29, top + 16, 3, 2, RGB(235,250,255));
+    /* Reflet lateral sur la combinaison et couture de l'epaule. */
+    drawOval(x + 8, top + 8, 3, 14, RGB(255,255,255) & 0x44FFFFFF);
+    rect(x + 10, top + 5, 9, 2, RGB(255,255,255) & 0x33FFFFFF);
+
+    /* Visiere panoramique : contour, verre, reflet principal et lueur. */
+    drawOval(x + 13, top + 9, 24, 16, RGB(4,17,29));
+    drawOval(x + 14, top + 10, 21, 13, RGB(37,91,119));
+    drawOval(x + 16, top + 11, 16, 6, RGB(176,225,244));
+    drawOval(x + 17, top + 12, 10, 3, RGB(225,246,255));
+    drawOval(x + 31, top + 17, 2, 2, RGB(245,253,255));
 }
-
 static void drawCrewmate(float x, float y, unsigned int color)
 {
     drawCrewmatePose(x, y, color, 0, 0);
