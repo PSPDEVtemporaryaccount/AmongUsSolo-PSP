@@ -636,6 +636,10 @@ static void drawMenu(void)
         rect(15, (float)(selectedY + 20), 145, 2, RGB(255,245,185));
         rect(15, (float)selectedY, 2, 22, RGB(255,245,185));
         rect(158, (float)selectedY, 2, 22, RGB(255,245,185));
+#if defined(OTA_TEST_BUILD) && OTA_TEST_BUILD
+        rect(0, 252, SW, 20, RGB(5, 25, 18));
+        drawCentered(258, "MIS A JOUR AVEC SUCCES !", RGB(90,255,150), 1);
+#endif
         return;
     }
 
