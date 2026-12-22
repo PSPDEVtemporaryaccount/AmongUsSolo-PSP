@@ -59,6 +59,7 @@ enum {
     SCENE_ROLE,
     SCENE_GAME,
     SCENE_TASK,
+    SCENE_CAMERAS,
     SCENE_MEETING,
     SCENE_END,
     SCENE_KEYBOARD,
@@ -109,6 +110,7 @@ static int taskInputIndex = 0;
 static int taskTimer = 0;
 static int sabotageType = SABOTAGE_NONE;
 static int sabotageTimer = 0;
+static int sabotageRepairProgress = 0;
 static int playerInVent = 0;
 static int ventRoom = -1;
 static int selectedCamera = 0;
@@ -470,7 +472,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;completedTaskMask=0;taskInputIndex=0;taskTimer=0;sabotageType=SABOTAGE_NONE;sabotageTimer=0;playerInVent=0;ventRoom=-1;win=0;aiFrame=0;selectedVote=0;
+    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;completedTaskMask=0;taskInputIndex=0;taskTimer=0;sabotageType=SABOTAGE_NONE;sabotageTimer=0;sabotageRepairProgress=0;playerInVent=0;ventRoom=-1;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
     aiGame.bots[0].name = "JEB_";
@@ -947,13 +949,35 @@ static void drawMap(void)
 
     crewmateScale = 1.0f;
 
+    /* Event markers for vents, rendered in world coordinates. */
+    {
+        static const float vx[5]={82,145,192,300,390};
+        static const float vy[5]={78,205,205,185,185};
+        for(i=0;i<5;i++) {
+            float sx=worldToScreenX(vx[i]), sy=worldToScreenY(vy[i]);
+            rect(sx,sy,18*SKELD_CAMERA_ZOOM,10*SKELD_CAMERA_ZOOM,RGB(20,25,32));
+            rect(sx+3*SKELD_CAMERA_ZOOM,sy+2*SKELD_CAMERA_ZOOM,
+                 12*SKELD_CAMERA_ZOOM,6*SKELD_CAMERA_ZOOM,RGB(90,110,125));
+        }
+    }
+
     /* HUD conserve a l'ecran : il ne defile pas avec la carte. */
     rect(0, 0, SW, 18, RGB(5,8,18));
     sprintf(buf, "TACHES %d/%d", tasksDone, tasksTotal);
     drawText(8, 5, buf, RGB(255,255,255), 1);
     rect(8, 22, 105, 5, RGB(60,60,70));
     rect(8, 22, 105.0f * tasksDone / tasksTotal, 5, RGB(50,230,100));
-    drawText(8, 254, "X TACHE  CARRE ACTION  START REUNION",
+    if(sabotageType!=SABOTAGE_NONE) {
+        const char *label = sabotageType==SABOTAGE_REACTOR ? "REACTEUR" :
+            sabotageType==SABOTAGE_O2 ? "O2" :
+            sabotageType==SABOTAGE_LIGHTS ? "LUMIERES" : "COMMUNICATIONS";
+        drawCentered(34, "SABOTAGE EN COURS - REPARATION !", RGB(255,70,70), 1);
+        drawCentered(48, label, RGB(255,210,90), 1);
+        rect(8, 60, 105, 5, RGB(60,30,30));
+        rect(8, 60, 105.0f*sabotageRepairProgress/3.0f, 5, RGB(255,80,65));
+    }
+    if(playerInVent) drawCentered(84, "DANS UNE VENTILATION", RGB(100,230,255), 2);
+    drawText(8, 254, "X TACHE  TRIANGLE VENT/SABOTAGE  START REUNION",
              RGB(255,255,255), 1);
 }
 
@@ -1062,6 +1086,40 @@ static void drawTask(void)
 /* -------------------------------------------------- */
 /* REUNION                                             */
 /* -------------------------------------------------- */
+
+static void drawCameras(void)
+{
+    static const char *cameraNames[AI_ROOM_COUNT] = {
+        "CAFETERIA","WEAPONS","O2","NAVIGATION","SHIELDS","COMMUNICATIONS",
+        "STORAGE","ADMIN","ELECTRICAL","LOWER ENGINE","UPPER ENGINE",
+        "MEDBAY","REACTOR","SECURITY"
+    };
+    float cx,cy;
+    float oldX=mapCameraX, oldY=mapCameraY;
+    int i;
+    roomPosition(selectedCamera,&cx,&cy);
+    mapCameraX=cx-(float)SW/(2.0f*SKELD_CAMERA_ZOOM);
+    mapCameraY=cy-(float)SH/(2.0f*SKELD_CAMERA_ZOOM);
+    if(mapCameraX<0)mapCameraX=0;
+    if(mapCameraY<0)mapCameraY=0;
+    if(mapCameraX>SKELD_WORLD_W-(float)SW/SKELD_CAMERA_ZOOM)
+        mapCameraX=SKELD_WORLD_W-(float)SW/SKELD_CAMERA_ZOOM;
+    if(mapCameraY>SKELD_WORLD_H-(float)SH/SKELD_CAMERA_ZOOM)
+        mapCameraY=SKELD_WORLD_H-(float)SH/SKELD_CAMERA_ZOOM;
+    drawMapTexture();
+    mapCameraX=oldX; mapCameraY=oldY;
+    rect(0,0,SW,20,RGB(5,10,20));
+    drawCentered(5,"SURVEILLANCE - CAMERAS",RGB(100,235,255),1);
+    drawCentered(226,cameraNames[selectedCamera],RGB(255,235,130),2);
+    for(i=0;i<botCount;i++) {
+        float bx,by;
+        if(!aiGame.bots[i].alive)continue;
+        botPosition(i,&bx,&by);
+        if(aiGame.bots[i].room==selectedCamera)
+            drawOval(210+(i%5)*12,174,9,9,skins[(i+2)%10]);
+    }
+    drawCentered(250,"GAUCHE/DROITE : CHANGER   O : QUITTER",RGB(255,255,255),1);
+}
 
 static void drawMeeting(void)
 {
@@ -1330,6 +1388,12 @@ static int nearTask(void)
     return found;
 }
 
+static int nearSecurityConsole(void)
+{
+    float dx=playerX-145.0f,dy=playerY-132.0f;
+    return dx*dx+dy*dy<1300.0f;
+}
+
 static int nearVent(void)
 {
     static const float vx[5]={82,145,192,300,390};
@@ -1485,57 +1549,83 @@ static void handleInput(unsigned int buttons,
             scene = SCENE_GAME;
     } else if (scene == SCENE_GAME) {
         float speed = speeds[speedIndex];
-        playerMoving = (buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
+        int vent;
+        playerMoving = !playerInVent && (buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
                                    PSP_CTRL_UP | PSP_CTRL_DOWN)) != 0;
 
-        {
-            float moveX = 0.0f;
-            float moveY = 0.0f;
-            if (buttons & PSP_CTRL_LEFT)  moveX -= speed;
-            if (buttons & PSP_CTRL_RIGHT) moveX += speed;
-            if (buttons & PSP_CTRL_UP)    moveY -= speed;
-            if (buttons & PSP_CTRL_DOWN)  moveY += speed;
-            movePlayerWithHitboxes(moveX, moveY);
-        }
-
-        if (pressed & PSP_CTRL_CROSS) {
-            int t = nearTask();
-
-            if (t >= 0 && tasksDone < tasksTotal) {
-                taskIndex = t;
-                taskProgress = 0;
-                scene = SCENE_TASK;
+        if(playerInVent) {
+            if(pressed&PSP_CTRL_LEFT) ventRoom=(ventRoom+4)%5;
+            if(pressed&PSP_CTRL_RIGHT) ventRoom=(ventRoom+1)%5;
+            if(pressed&PSP_CTRL_CROSS) {
+                static const float vx[5]={82,145,192,300,390};
+                static const float vy[5]={78,205,205,185,185};
+                playerX=vx[ventRoom]; playerY=vy[ventRoom];
+                playerInVent=0; ventRoom=-1; mapCameraInitialized=0;
             }
-        }
-
-        playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
-        if (pressed & PSP_CTRL_START){ai_force_meeting(&aiGame);scene=SCENE_MEETING;}
-
-        if(pressed&PSP_CTRL_SQUARE){
-            for(i=0;i<botCount;i++)if(nearNpc(i)){
-                if(role==ROLE_IMPOSTOR&&aiGame.bots[i].alive)ai_human_kill_bot(&aiGame,i);
-                else if(role==ROLE_CREWMATE&&!aiGame.bots[i].alive){ai_report_body(&aiGame,i);scene=SCENE_MEETING;}
-                break;
+        } else {
+            {
+                float moveX = 0.0f, moveY = 0.0f;
+                if (buttons & PSP_CTRL_LEFT)  moveX -= speed;
+                if (buttons & PSP_CTRL_RIGHT) moveX += speed;
+                if (buttons & PSP_CTRL_UP)    moveY -= speed;
+                if (buttons & PSP_CTRL_DOWN)  moveY += speed;
+                movePlayerWithHitboxes(moveX, moveY);
             }
-        }
-    } else if (scene == SCENE_TASK) {
-        if (pressed & PSP_CTRL_CROSS) {
-            taskProgress++;
 
-            if (taskProgress >= 3) {
-                tasksDone++;
+            if(pressed&PSP_CTRL_TRIANGLE) {
+                vent=nearVent();
+                if(role==ROLE_IMPOSTOR && vent>=0) {
+                    playerInVent=1; ventRoom=vent;
+                } else if(role==ROLE_IMPOSTOR && sabotageType==SABOTAGE_NONE) {
+                    int sabotage=nearSabotageConsole();
+                    if(sabotage>0) {
+                        sabotageType=sabotage;
+                        sabotageTimer=90;
+                        sabotageRepairProgress=0;
+                    }
+                } else if(role==ROLE_CREWMATE && nearSecurityConsole()) {
+                    selectedCamera=0; scene=SCENE_CAMERAS;
+                }
+            }
 
-                if (tasksDone >= tasksTotal) {
-                    win = (role == ROLE_CREWMATE);
-                    scene = SCENE_END;
-                } else {
-                    scene = SCENE_GAME;
+            if (pressed & PSP_CTRL_CROSS) {
+                int t = nearTask();
+                if(role==ROLE_CREWMATE && sabotageType!=SABOTAGE_NONE &&
+                   nearSabotageConsole()>0) {
+                    sabotageRepairProgress++;
+                    if(sabotageRepairProgress>=3) {
+                        sabotageType=SABOTAGE_NONE;
+                        sabotageTimer=0;
+                        sabotageRepairProgress=0;
+                    }
+                } else if (role==ROLE_CREWMATE && t >= 0) {
+                    taskIndex=t; taskProgress=0; taskInputIndex=0; taskTimer=0;
+                    scene=SCENE_TASK;
+                }
+            }
+
+            playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,1);
+            if (pressed & PSP_CTRL_START){ai_force_meeting(&aiGame);scene=SCENE_MEETING;}
+
+            if(pressed&PSP_CTRL_SQUARE){
+                for(i=0;i<botCount;i++)if(nearNpc(i)){
+                    if(role==ROLE_IMPOSTOR&&aiGame.bots[i].alive)ai_human_kill_bot(&aiGame,i);
+                    else if(role==ROLE_CREWMATE&&!aiGame.bots[i].alive){ai_report_body(&aiGame,i);scene=SCENE_MEETING;}
+                    break;
                 }
             }
         }
-
-        if (pressed & PSP_CTRL_CIRCLE)
-            scene = SCENE_GAME;
+    } else if (scene == SCENE_TASK) {
+        updateTaskInput(buttons,pressed);
+        if(scene==SCENE_GAME && tasksDone>=tasksTotal) {
+            win=(role==ROLE_CREWMATE);
+            scene=SCENE_END;
+        }
+        if (pressed & PSP_CTRL_CIRCLE) scene = SCENE_GAME;
+    } else if(scene==SCENE_CAMERAS) {
+        if(pressed&PSP_CTRL_LEFT)selectedCamera=(selectedCamera+AI_ROOM_COUNT-1)%AI_ROOM_COUNT;
+        if(pressed&PSP_CTRL_RIGHT)selectedCamera=(selectedCamera+1)%AI_ROOM_COUNT;
+        if(pressed&PSP_CTRL_CIRCLE)scene=SCENE_GAME;
     } else if (scene == SCENE_MEETING) {
         if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_TRIANGLE)) { quickChatCursor=0; scene=SCENE_QUICKCHAT; }
         if(aiGame.phase==AI_DISCUSSION && (pressed & PSP_CTRL_SQUARE)) { keyboardCursor=0; scene=SCENE_KEYBOARD; }
@@ -1658,6 +1748,14 @@ int main(void)
 
         handleInput(pad.Buttons | analogButtons, pressed);
         if(scene==SCENE_GAME||scene==SCENE_MEETING){
+            if(scene==SCENE_GAME && sabotageType!=SABOTAGE_NONE &&
+               ++animationFrame%60==0) {
+                if(sabotageTimer>0) sabotageTimer--;
+                if(sabotageTimer<=0) {
+                    win=(role==ROLE_IMPOSTOR);
+                    scene=SCENE_END;
+                }
+            }
             playerRoom=roomForPlayer();ai_set_human_state(&aiGame,playerRoom,aiGame.human_alive);
             if(++aiFrame>=8){aiFrame=0;ai_step(&aiGame);saveAiLearning();}
             if(!aiGame.human_alive){win=0;scene=SCENE_END;}
@@ -1698,6 +1796,9 @@ int main(void)
                 break;
             case SCENE_TASK:
                 drawTask();
+                break;
+            case SCENE_CAMERAS:
+                drawCameras();
                 break;
             case SCENE_MEETING:
                 drawMeeting();
