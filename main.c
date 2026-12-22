@@ -17,6 +17,8 @@
 #include "voice_engine.h"
 #include "ota_boot.h"
 #include "ota_update.h"
+#include "adhoc_multiplayer.h"
+#include <pspaudio.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -65,7 +67,11 @@ enum {
     SCENE_KEYBOARD,
     SCENE_QUICKCHAT,
     SCENE_SPLASH,
-    SCENE_OTA
+    SCENE_OTA,
+    SCENE_MULTIPLAYER,
+    SCENE_SCAN,
+    SCENE_LOBBY,
+    SCENE_COSMETICS
 };
 
 enum {
@@ -111,6 +117,16 @@ static int selectedMenu = 0;
 static int skin = 1; /* Rouge est le personnage de base. */
 static int speedIndex = 2;
 static int otaProfile = 1;
+static int multiplayerCursor = 0;
+static int roomCursor = 0;
+static int multiplayerMode = 0;
+static int lobbyArrivalFrames = 0;
+static int lobbySoundChannel = -1;
+static short lobbySound[2048 * 2] __attribute__((aligned(64)));
+static int cosmeticCredits = 0;
+static int cosmeticTrack = 0;
+static int cosmeticNode = 0;
+static unsigned int cosmeticUnlocks = 0;
 
 static int tasksDone = 0;
 static const int tasksTotal = TASK_COUNT;
@@ -847,7 +863,8 @@ static void drawCreateGame(void)
     sprintf(countText,"%02d",selectedBotCount+1);
     drawCentered(188,countText,RGB(255,255,255),2);
     drawCentered(235,"GAUCHE DROITE REGLER",RGB(190,205,225),1);
-    drawCentered(252,"X LANCER  O RETOUR",RGB(255,255,255),1);
+    drawCentered(239,"GAUCHE DROITE : BOTS",RGB(190,205,225),1);
+    drawCentered(255,"X SOLO   TRIANGLE MULTI   O RETOUR",RGB(255,255,255),1);
 }
 
 /* -------------------------------------------------- */
@@ -874,7 +891,8 @@ static void drawSettings(void)
              RGB(190,200,220), 1);
 
     drawCentered(218, "TRIANGLE : MISE A JOUR OTA", RGB(80,225,220), 1);
-    drawCentered(240, "X SAUVER O RETOUR", RGB(255,255,255), 1);
+    drawCentered(230, "CARRE : COSMICUBES", RGB(90,220,255), 1);
+    drawCentered(248, "X SAUVER O RETOUR", RGB(255,255,255), 1);
     drawCentered(258, "VERSION " AMONGUS_VERSION, RGB(150,165,190), 1);
 }
 
@@ -1786,7 +1804,8 @@ static void handleInput(unsigned int buttons,
     } else if (scene == SCENE_CREATE) {
         if(pressed&PSP_CTRL_LEFT){if(selectedBotCount>3)--selectedBotCount;}
         if(pressed&PSP_CTRL_RIGHT){if(selectedBotCount<14)++selectedBotCount;}
-        if(pressed&PSP_CTRL_CROSS)initGame();
+        if(pressed&PSP_CTRL_CROSS){multiplayerMode=0;initGame();}
+        if(pressed&PSP_CTRL_TRIANGLE){multiplayerCursor=0;scene=SCENE_MULTIPLAYER;}
         if(pressed&PSP_CTRL_CIRCLE)scene=SCENE_MENU;
     } else if (scene == SCENE_SETTINGS) {
         if (pressed & PSP_CTRL_LEFT) {
