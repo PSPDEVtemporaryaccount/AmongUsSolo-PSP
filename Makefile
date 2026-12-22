@@ -4,7 +4,8 @@ OBJS = main.o src/ai.o src/voice_engine.o src/ota_boot.o src/ota_update.o system
 
 INCDIR = ./src
 VERSION ?= 0.5.6
-CFLAGS = -O2 -G0 -Wall -flto -DAMONGUS_VERSION=\"$(VERSION)\" -Ithird_party/tilefinch_transport/internal/include -Ibuild/ota-transport/psp-transport/prefix/include
+OTA_TEST_BUILD ?= 0
+CFLAGS = -O2 -G0 -Wall -flto -DAMONGUS_VERSION=\"$(VERSION)\" -Ithird_party/tilefinch_transport/internal/include -Ibuild/ota-transport/psp-transport/prefix/include -DOTA_TEST_BUILD=$(OTA_TEST_BUILD)
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
