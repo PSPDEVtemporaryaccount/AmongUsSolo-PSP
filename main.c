@@ -557,10 +557,15 @@ static void loadMainMenuTexture(void)
 {
     static const char *paths[] = {
         "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-a/data/art/1_20261110_004844_0000.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-b/data/art/1_20261110_004844_0000.png",
         "ms0:/PSP/GAME/AmongUsSolo/data/art/1_20261110_004844_0000.png",
-        "data/art/1_20261110_004844_0000.png"
+        "ef0:/PSP/GAME/AmongUsSolo-PSP/data/art/1_20261110_004844_0000.png",
+        "data/art/1_20261110_004844_0000.png",
+        "slot-a/data/art/1_20261110_004844_0000.png",
+        "slot-b/data/art/1_20261110_004844_0000.png"
     };
-    mainMenuTexture = loadPngFromPaths(paths, 3);
+    mainMenuTexture = loadPngFromPaths(paths, 8);
     mainMenuTextureLoaded = (mainMenuTexture != NULL);
 }
 
@@ -568,10 +573,15 @@ static void loadSplashTexture(void)
 {
     static const char *paths[] = {
         "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/InShot_20261213_013948218.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-a/data/art/InShot_20261213_013948218.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-b/data/art/InShot_20261213_013948218.png",
         "ms0:/PSP/GAME/AmongUsSolo/data/art/InShot_20261213_013948218.png",
-        "data/art/InShot_20261213_013948218.png"
+        "ef0:/PSP/GAME/AmongUsSolo-PSP/data/art/InShot_20261213_013948218.png",
+        "data/art/InShot_20261213_013948218.png",
+        "slot-a/data/art/InShot_20261213_013948218.png",
+        "slot-b/data/art/InShot_20261213_013948218.png"
     };
-    splashTexture = loadPngFromPaths(paths, 3);
+    splashTexture = loadPngFromPaths(paths, 8);
 }
 
 static void loadTheSkeldTexture(void)
@@ -586,7 +596,7 @@ static void loadTheSkeldTexture(void)
         "data/art/ic_TheSkeldMap.png",
         "Assets/Pictures/ic_TheSkeldMap.png"
     };
-    theSkeldTexture = loadPngFromPaths(paths, 3);
+    theSkeldTexture = loadPngFromPaths(paths, 8);
     theSkeldTextureLoaded = (theSkeldTexture != NULL);
 }
 
