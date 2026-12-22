@@ -1118,6 +1118,15 @@ static void drawMap(void)
         drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
                              skins[skin], animationFrame, playerMoving);
     }
+    if(multiplayerMode){
+        int rp;
+        for(rp=0;rp<ADHOC_MAX_REMOTE;rp++){
+            const AdhocRemotePlayer *remote=adhoc_remote_player(rp);
+            if(remote && remote->active)
+                drawCrewmateAnimated(worldToScreenX((float)remote->x),worldToScreenY((float)remote->y),
+                                     skins[remote->color],animationFrame+rp*4,1);
+        }
+    }
 
     crewmateScale = 1.0f;
 
@@ -1789,6 +1798,7 @@ static void finishCurrentTask(void)
     if(!(completedTaskMask & (1u<<taskIndex))) {
         completedTaskMask |= (1u<<taskIndex);
         tasksDone++;
+        if(cosmeticCredits<999)cosmeticCredits++;
     }
     taskProgress=0;
     taskInputIndex=0;
@@ -1952,6 +1962,7 @@ static void handleInput(unsigned int buttons,
         }
 
         if (pressed & PSP_CTRL_TRIANGLE) scene = SCENE_OTA;
+        if (pressed & PSP_CTRL_SQUARE) scene = SCENE_COSMETICS;
         if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS))
             scene = SCENE_MENU;
     } else if (scene == SCENE_OTA) {
@@ -1966,6 +1977,38 @@ static void handleInput(unsigned int buttons,
         if((pressed&PSP_CTRL_START)&&st==OTA_STATUS_READY_REBOOT){
             if(ota_update_reboot_to_launcher()<0){} 
         }
+    } else if (scene == SCENE_MULTIPLAYER) {
+        if(pressed&PSP_CTRL_UP) multiplayerCursor=(multiplayerCursor+3)%4;
+        if(pressed&PSP_CTRL_DOWN) multiplayerCursor=(multiplayerCursor+1)%4;
+        if(pressed&PSP_CTRL_CIRCLE) scene=SCENE_CREATE;
+        if(pressed&PSP_CTRL_CROSS){
+            if(multiplayerCursor==0){if(adhoc_host()==0)scene=SCENE_LOBBY;}
+            else if(multiplayerCursor==1){roomCursor=0;if(adhoc_scan()==0)scene=SCENE_SCAN;}
+            else if(multiplayerCursor==2)scene=SCENE_COSMETICS;
+            else scene=SCENE_CREATE;
+        }
+    } else if(scene==SCENE_SCAN) {
+        if(pressed&PSP_CTRL_UP){if(roomCursor>0)--roomCursor;}
+        if(pressed&PSP_CTRL_DOWN){if(roomCursor+1<adhoc_room_count())++roomCursor;}
+        if(pressed&PSP_CTRL_TRIANGLE){adhoc_scan();roomCursor=0;}
+        if(pressed&PSP_CTRL_CROSS && adhoc_room_count()>0){if(adhoc_join_room(roomCursor)==0)scene=SCENE_LOBBY;}
+        if(pressed&PSP_CTRL_CIRCLE){adhoc_leave();scene=SCENE_MULTIPLAYER;}
+    } else if(scene==SCENE_LOBBY) {
+        if(pressed&PSP_CTRL_CIRCLE){adhoc_leave();multiplayerMode=0;scene=SCENE_MULTIPLAYER;}
+        if(pressed&PSP_CTRL_CROSS && adhoc_is_host() && adhoc_is_connected()){
+            int humans=adhoc_human_count();
+            selectedBotCount=10-humans;
+            if(selectedBotCount<3)selectedBotCount=3;
+            if(selectedBotCount>14)selectedBotCount=14;
+            adhoc_start_game();multiplayerMode=1;initGame();
+        }
+    } else if(scene==SCENE_COSMETICS) {
+        if(pressed&PSP_CTRL_LEFT)cosmeticTrack=(cosmeticTrack+2)%3;
+        if(pressed&PSP_CTRL_RIGHT)cosmeticTrack=(cosmeticTrack+1)%3;
+        if(pressed&PSP_CTRL_UP)cosmeticNode=(cosmeticNode+3)%4;
+        if(pressed&PSP_CTRL_DOWN)cosmeticNode=(cosmeticNode+1)%4;
+        if(pressed&PSP_CTRL_CROSS){unsigned int bit=1u<<(cosmeticTrack*4+cosmeticNode);if(!(cosmeticUnlocks&bit)&&cosmeticCredits>=3){cosmeticCredits-=3;cosmeticUnlocks|=bit;}}
+        if(pressed&PSP_CTRL_CIRCLE)scene=SCENE_SETTINGS;
     } else if (scene == SCENE_ROLE) {
         if (pressed & PSP_CTRL_CROSS)
             scene = SCENE_GAME;
@@ -2168,6 +2211,18 @@ int main(void)
         pressed = (pad.Buttons & ~oldButtons) | analogPressed;
         oldButtons = pad.Buttons;
 
+        if(scene==SCENE_SCAN || scene==SCENE_LOBBY || multiplayerMode){
+            adhoc_update((int)playerX,(int)playerY,skin);
+            if(adhoc_consume_join_event()>0){lobbyArrivalFrames=45;playLobbyArrivalSound();}
+            if(adhoc_consume_start_event() && scene==SCENE_LOBBY && !adhoc_is_host()){
+                int humans=adhoc_human_count();
+                selectedBotCount=10-humans;
+                if(selectedBotCount<3)selectedBotCount=3;
+                if(selectedBotCount>14)selectedBotCount=14;
+                multiplayerMode=1;initGame();
+            }
+        }
+        if(lobbyArrivalFrames>0)lobbyArrivalFrames--;
         handleInput(pad.Buttons | analogButtons, pressed);
         if(scene==SCENE_GAME||scene==SCENE_MEETING){
             if(scene==SCENE_GAME && sabotageType!=SABOTAGE_NONE &&
@@ -2211,6 +2266,18 @@ int main(void)
             case SCENE_CREATE:
                 drawCreateGame();
                 break;
+            case SCENE_MULTIPLAYER:
+                drawMultiplayerMenu();
+                break;
+            case SCENE_SCAN:
+                drawScanRooms();
+                break;
+            case SCENE_LOBBY:
+                drawLobby();
+                break;
+            case SCENE_COSMETICS:
+                drawCosmetics();
+                break;
             case SCENE_ROLE:
                 drawRole();
                 break;
@@ -2244,6 +2311,8 @@ int main(void)
         sceGuSwapBuffers();
     }
 
+    adhoc_leave();
+    if(lobbySoundChannel>=0)sceAudioChRelease(lobbySoundChannel);
     psp_voice_shutdown();
     sceGuTerm();
     sceKernelExitGame();
