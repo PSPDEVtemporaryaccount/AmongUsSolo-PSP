@@ -2073,7 +2073,7 @@ static void handleInput(unsigned int buttons,
             selectedBotCount=10-humans;
             if(selectedBotCount<3)selectedBotCount=3;
             if(selectedBotCount>14)selectedBotCount=14;
-            adhoc_start_game();multiplayerMode=1;initGame();
+            adhoc_start_game(selectedBotCount);multiplayerMode=1;initGame();
         }
     } else if(scene==SCENE_COSMETICS) {
         if(pressed&PSP_CTRL_LEFT)cosmeticTrack=(cosmeticTrack+2)%3;
@@ -2289,8 +2289,7 @@ int main(void)
             adhoc_update((int)playerX,(int)playerY,skin,equippedCosmetic);
             if(adhoc_consume_join_event()>0){lobbyArrivalFrames=45;playLobbyArrivalSound();}
             if(adhoc_consume_start_event() && scene==SCENE_LOBBY && !adhoc_is_host()){
-                int humans=adhoc_human_count();
-                selectedBotCount=10-humans;
+                selectedBotCount=adhoc_start_bot_count();
                 if(selectedBotCount<3)selectedBotCount=3;
                 if(selectedBotCount>14)selectedBotCount=14;
                 multiplayerMode=1;initGame();
