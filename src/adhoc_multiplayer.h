@@ -29,7 +29,8 @@ const AdhocRemotePlayer *adhoc_remote_player(int index);
 int adhoc_consume_join_event(void);
 int adhoc_consume_start_event(void);
 void adhoc_update(int x, int y, int color, int cosmetic);
-void adhoc_start_game(void);
+void adhoc_start_game(int bot_count);
+int adhoc_start_bot_count(void);
 void adhoc_leave(void);
 
 #endif
