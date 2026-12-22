@@ -81,6 +81,7 @@ enum {
     TASK_FUEL_LOWER,
     TASK_REACTOR,
     TASK_DOWNLOAD,
+    TASK_EMPTY_TRASH,
     TASK_COUNT
 };
 
@@ -924,8 +925,8 @@ static void drawMap(void)
 
     /* Les taches non terminees sont signalees directement sur la carte. */
     if(role==ROLE_CREWMATE) {
-        static const float tx[TASK_COUNT]={190,335,380,100,100,45,335};
-        static const float ty[TASK_COUNT]={205,170,55,60,205,135,155};
+        static const float tx[TASK_COUNT]={190,335,380,100,100,45,335,290};
+        static const float ty[TASK_COUNT]={205,170,55,60,205,135,155,225};
         int t;
         for(t=0;t<TASK_COUNT;t++) if(!(completedTaskMask&(1u<<t))) {
             float sx=worldToScreenX(tx[t]), sy=worldToScreenY(ty[t]);
@@ -1039,7 +1040,8 @@ static const char *taskNames[TASK_COUNT] = {
     "PLEIN UPPER ENGINE",
     "PLEIN LOWER ENGINE",
     "DEMARRER LE REACTEUR",
-    "TELECHARGER LES DONNEES"
+    "TELECHARGER LES DONNEES",
+    "VIDER LES DECHETS - STORAGE"
 };
 
 static void drawTask(void)
@@ -1093,12 +1095,18 @@ static void drawTask(void)
         drawOval(215, 93, 50, 50, RGB(15,25,40));
         drawCentered(178, "SEQUENCE : HAUT DROITE BAS GAUCHE", RGB(255,220,100), 1);
         drawCentered(218, "UTILISE LA CROIX DIRECTIONNELLE", RGB(225,235,250), 1);
-    } else {
+    } else if(taskIndex==TASK_DOWNLOAD) {
         rect(95, 62, 290, 120, RGB(30,45,65));
         rect(120, 92, 240, 14, RGB(8,15,25));
         rect(120, 92, taskProgress*80, 14, RGB(65,210,130));
         drawCentered(132, "SERVEUR MIRA - TELECHARGEMENT", RGB(235,245,255), 1);
         drawCentered(215, "X POUR LANCER / ACCELERER", RGB(230,240,250), 1);
+    } else {
+        rect(130, 55, 220, 145, RGB(40,55,70));
+        rect(165, 75, 150, 100, RGB(15,25,35));
+        rect(180, 90, 120, 70, RGB(95,110,120));
+        rect(190, 100, 100, 45-taskProgress*12, RGB(75,155,100));
+        drawCentered(215, "MAINTIENS X POUR VIDER LE BAC", RGB(230,240,250), 1);
     }
 
     sprintf(buf, "ETAPE %d", taskProgress);
@@ -1392,7 +1400,8 @@ typedef struct { float x,y; int id; } TaskPoint;
 static const TaskPoint taskPoints[TASK_COUNT] = {
     {190,205,TASK_WIRES}, {335,170,TASK_CARD}, {380,55,TASK_ASTEROIDS},
     {100,60,TASK_FUEL_UPPER}, {100,205,TASK_FUEL_LOWER},
-    {45,135,TASK_REACTOR}, {335,155,TASK_DOWNLOAD}
+    {45,135,TASK_REACTOR}, {335,155,TASK_DOWNLOAD},
+    {290,225,TASK_EMPTY_TRASH}
 };
 
 static int nearTask(void)
@@ -1459,7 +1468,8 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
         if(pressed&PSP_CTRL_LEFT) taskInputIndex=(taskInputIndex+3)%4;
         if(pressed&PSP_CTRL_RIGHT) taskInputIndex=(taskInputIndex+1)%4;
         if(pressed&PSP_CTRL_CROSS) {
-            taskProgress++;
+            static const int wireTarget[4]={1,0,3,2};
+            if(taskInputIndex==wireTarget[taskProgress]) taskProgress++;
             if(taskProgress>=4) finishCurrentTask();
         }
     } else if(taskIndex==TASK_CARD) {
@@ -1470,8 +1480,8 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
             else taskInputIndex=0;
         }
     } else if(taskIndex==TASK_ASTEROIDS) {
-        if(pressed&(PSP_CTRL_UP|PSP_CTRL_DOWN|PSP_CTRL_LEFT|PSP_CTRL_RIGHT))
-            taskInputIndex++;
+        if(pressed&(PSP_CTRL_UP|PSP_CTRL_RIGHT)) taskInputIndex=(taskInputIndex+1)%7;
+        if(pressed&(PSP_CTRL_DOWN|PSP_CTRL_LEFT)) taskInputIndex=(taskInputIndex+6)%7;
         if(pressed&PSP_CTRL_CROSS) {
             taskProgress++;
             if(taskProgress>=5) finishCurrentTask();
@@ -1496,6 +1506,13 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
         if(pressed&PSP_CTRL_CROSS) {
             if(taskProgress<3) taskProgress++;
             if(taskProgress>=3) finishCurrentTask();
+        }
+    } else if(taskIndex==TASK_EMPTY_TRASH) {
+        if(buttons&PSP_CTRL_CROSS) {
+            if(++taskTimer>=45) { taskProgress=3; finishCurrentTask(); }
+            else taskProgress=taskTimer/15;
+        } else if(taskTimer>0 && taskTimer<45) {
+            taskTimer=0; taskProgress=0;
         }
     }
 }
