@@ -578,8 +578,13 @@ static void loadTheSkeldTexture(void)
 {
     static const char *paths[] = {
         "ms0:/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-a/data/art/ic_TheSkeldMap.png",
+        "ms0:/PSP/GAME/AmongUsSolo-PSP/slot-b/data/art/ic_TheSkeldMap.png",
         "ms0:/PSP/GAME/AmongUsSolo/data/art/ic_TheSkeldMap.png",
-        "data/art/ic_TheSkeldMap.png"
+        "ef0:/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
+        "ef0:/PSP/GAME/AmongUsSolo-PSP/slot-a/data/art/ic_TheSkeldMap.png",
+        "data/art/ic_TheSkeldMap.png",
+        "Assets/Pictures/ic_TheSkeldMap.png"
     };
     theSkeldTexture = loadPngFromPaths(paths, 3);
     theSkeldTextureLoaded = (theSkeldTexture != NULL);
