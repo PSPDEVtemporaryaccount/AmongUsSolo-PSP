@@ -76,7 +76,19 @@ enum {
     TASK_WIRES,
     TASK_CARD,
     TASK_ASTEROIDS,
-    TASK_VENT
+    TASK_FUEL_UPPER,
+    TASK_FUEL_LOWER,
+    TASK_REACTOR,
+    TASK_DOWNLOAD,
+    TASK_COUNT
+};
+
+enum {
+    SABOTAGE_NONE,
+    SABOTAGE_REACTOR,
+    SABOTAGE_O2,
+    SABOTAGE_LIGHTS,
+    SABOTAGE_COMMS
 };
 
 static int scene = SCENE_SPLASH;
@@ -89,9 +101,17 @@ static int speedIndex = 2;
 static int otaProfile = 1;
 
 static int tasksDone = 0;
-static const int tasksTotal = 4;
+static const int tasksTotal = TASK_COUNT;
 static int taskIndex = 0;
 static int taskProgress = 0;
+static unsigned int completedTaskMask = 0;
+static int taskInputIndex = 0;
+static int taskTimer = 0;
+static int sabotageType = SABOTAGE_NONE;
+static int sabotageTimer = 0;
+static int playerInVent = 0;
+static int ventRoom = -1;
+static int selectedCamera = 0;
 
 static float playerX = 255.0f;
 static float playerY = 68.0f;
@@ -450,7 +470,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
+    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;completedTaskMask=0;taskInputIndex=0;taskTimer=0;sabotageType=SABOTAGE_NONE;sabotageTimer=0;playerInVent=0;ventRoom=-1;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
     aiGame.bots[0].name = "JEB_";
@@ -965,55 +985,78 @@ static void drawRole(void)
 /* MINI-JEUX                                           */
 /* -------------------------------------------------- */
 
-static const char *taskNames[] = {
+static const char *taskNames[TASK_COUNT] = {
     "REPARER LES FILS",
     "CARTE MAGNETIQUE",
-    "ASTEROIDES",
-    "NETTOYER LE VENT"
+    "DETRUIRE LES ASTEROIDES",
+    "PLEIN UPPER ENGINE",
+    "PLEIN LOWER ENGINE",
+    "DEMARRER LE REACTEUR",
+    "TELECHARGER LES DONNEES"
 };
 
 static void drawTask(void)
 {
-    char buf[32];
-
-    rect(0, 0, SW, SH, RGB(12,22,36));
-    drawCentered(15, taskNames[taskIndex], RGB(255,255,255), 2);
+    char buf[48];
+    int i;
+    rect(0, 0, SW, SH, RGB(8,17,31));
+    drawCentered(14, taskNames[taskIndex], RGB(255,255,255), 2);
 
     if (taskIndex == TASK_WIRES) {
-        drawText(35, 60, "RELIE LES FILS", RGB(255,220,80), 1);
-
-        rect(50, 95, 55, 18, RGB(220,60,60));
-        rect(150, 95, 55, 18, RGB(60,220,100));
-        rect(250, 95, 55, 18, RGB(70,130,255));
-        rect(350, 95, 55, 18, RGB(245,210,50));
-
-        rect(50, 125, 55, 18, RGB(60,220,100));
-        rect(150, 125, 55, 18, RGB(220,60,60));
-        rect(250, 125, 55, 18, RGB(245,210,50));
-        rect(350, 125, 55, 18, RGB(70,130,255));
+        static const unsigned int wireColors[4] = {
+            RGB(235,65,65), RGB(70,220,110), RGB(75,145,255), RGB(250,210,65)
+        };
+        drawCentered(45, "RELIE CHAQUE COULEUR", RGB(255,220,90), 1);
+        for (i=0;i<4;i++) {
+            rect(38, 72+i*32, 54, 18, wireColors[i]);
+            rect(388, 72+i*32, 54, 18, wireColors[(i+taskProgress)%4]);
+            if (i < taskProgress) rect(105, 78+i*32, 270, 5, wireColors[i]);
+        }
+        drawText(125, 222, "GAUCHE/DROITE : CHOISIR", RGB(220,235,255), 1);
+        drawText(145, 240, "X : CONNECTER", RGB(255,255,255), 1);
     } else if (taskIndex == TASK_CARD) {
-        rect(125, 65, 230, 100, RGB(50,65,85));
-        rect(145, 85, 190, 60, RGB(210,220,225));
-        rect(160, 95, 45, 30, RGB(50,120,170));
-        rect(220, 95, 90, 5, RGB(70,80,95));
-        rect(220, 110, 70, 5, RGB(70,80,95));
+        rect(88, 55, 304, 150, RGB(35,52,72));
+        rect(112, 78, 256, 105, RGB(190,205,214));
+        rect(127, 92, 54, 76, RGB(40,105,155));
+        rect(195, 106, 145, 7, RGB(70,80,95));
+        rect(195, 128, 120, 6, RGB(70,80,95));
+        rect(195, 150, 100, 6, RGB(70,80,95));
+        rect(110, 195, 260, 8, RGB(55,65,80));
+        rect(110 + taskInputIndex*22, 193, 22, 12, RGB(60,230,130));
+        drawCentered(224, "DEPLACE LA CARTE PUIS X AU BON MOMENT", RGB(230,240,250), 1);
     } else if (taskIndex == TASK_ASTEROIDS) {
-        rect(60, 55, 360, 120, RGB(5,10,25));
-        rect(100, 80, 12, 12, RGB(170,170,180));
-        rect(170, 130, 10, 10, RGB(200,180,140));
-        rect(250, 95, 15, 15, RGB(160,170,190));
-        rect(330, 145, 12, 12, RGB(190,190,190));
-        rect(380, 75, 9, 9, RGB(190,170,150));
+        rect(35, 52, 410, 145, RGB(3,7,18));
+        for (i=0;i<7;i++) {
+            int x=65+((i*61+taskProgress*37)%340);
+            int y=65+((i*29+taskProgress*17)%105);
+            drawOval((float)x,(float)y,8+(i%3)*3,8+(i%3)*3,RGB(145+i*9,150+i*7,165+i*5));
+        }
+        rect(230, 115, 18, 18, RGB(70,220,255));
+        drawCentered(215, "CROIX : VISER   X : TIRER", RGB(220,240,255), 1);
+    } else if (taskIndex == TASK_FUEL_UPPER || taskIndex == TASK_FUEL_LOWER) {
+        rect(115, 55, 250, 145, RGB(35,50,62));
+        rect(205, 72, 70, 105, RGB(12,20,28));
+        rect(211, 166-taskProgress*24, 58, taskProgress*24, RGB(245,165,55));
+        rect(130, 185, 220, 8, RGB(60,70,80));
+        rect(130, 185, taskProgress*73, 8, RGB(70,220,120));
+        drawCentered(220, "MAINTIENS X POUR REMPLIR", RGB(230,240,250), 1);
+    } else if (taskIndex == TASK_REACTOR) {
+        rect(115, 55, 250, 145, RGB(35,48,68));
+        drawOval(200, 78, 80, 80, RGB(60,130,185));
+        drawOval(215, 93, 50, 50, RGB(15,25,40));
+        drawCentered(178, "SEQUENCE : HAUT DROITE BAS GAUCHE", RGB(255,220,100), 1);
+        drawCentered(218, "UTILISE LA CROIX DIRECTIONNELLE", RGB(225,235,250), 1);
     } else {
-        rect(165, 65, 150, 95, RGB(55,65,75));
-        rect(180, 80, 120, 65, RGB(15,20,28));
-        rect(195, 95, 90, 35, RGB(35,45,60));
+        rect(95, 62, 290, 120, RGB(30,45,65));
+        rect(120, 92, 240, 14, RGB(8,15,25));
+        rect(120, 92, taskProgress*80, 14, RGB(65,210,130));
+        drawCentered(132, "SERVEUR MIRA - TELECHARGEMENT", RGB(235,245,255), 1);
+        drawCentered(215, "X POUR LANCER / ACCELERER", RGB(230,240,250), 1);
     }
 
-    sprintf(buf, "PROGRESSION %d/3", taskProgress);
-    drawCentered(205, buf, RGB(70,240,140), 1);
-    drawCentered(230, "X ACTION", RGB(255,255,255), 1);
-    drawCentered(247, "O QUITTER", RGB(255,255,255), 1);
+    sprintf(buf, "ETAPE %d", taskProgress);
+    drawText(12, 8, buf, RGB(100,245,160), 1);
+    drawCentered(252, "O : QUITTER", RGB(255,255,255), 1);
 }
 
 /* -------------------------------------------------- */
@@ -1264,21 +1307,110 @@ static int nearNpc(int index)
     return dx*dx+dy*dy<1600.0f;
 }
 
+typedef struct { float x,y; int id; } TaskPoint;
+static const TaskPoint taskPoints[TASK_COUNT] = {
+    {190,205,TASK_WIRES}, {335,170,TASK_CARD}, {380,55,TASK_ASTEROIDS},
+    {100,60,TASK_FUEL_UPPER}, {100,205,TASK_FUEL_LOWER},
+    {45,135,TASK_REACTOR}, {335,155,TASK_DOWNLOAD}
+};
+
 static int nearTask(void)
 {
-    float tx[] = {65, 360, 65, 360};
-    float ty[] = {65, 65, 195, 195};
     int i;
-
-    for (i = 0; i < 4; i++) {
-        float dx = playerX - tx[i];
-        float dy = playerY - ty[i];
-
-        if (dx * dx + dy * dy < 2300.0f)
-            return i;
+    float best=1.0e30f;
+    int found=-1;
+    for(i=0;i<TASK_COUNT;i++) {
+        float dx,dy;
+        if(completedTaskMask & (1u<<i)) continue;
+        dx=playerX-taskPoints[i].x; dy=playerY-taskPoints[i].y;
+        if(dx*dx+dy*dy<best && dx*dx+dy*dy<1700.0f) {
+            best=dx*dx+dy*dy; found=taskPoints[i].id;
+        }
     }
+    return found;
+}
 
+static int nearVent(void)
+{
+    static const float vx[5]={82,145,192,300,390};
+    static const float vy[5]={78,205,205,185,185};
+    int i;
+    for(i=0;i<5;i++) {
+        float dx=playerX-vx[i],dy=playerY-vy[i];
+        if(dx*dx+dy*dy<900.0f) return i;
+    }
     return -1;
+}
+
+static int nearSabotageConsole(void)
+{
+    static const float sx[4]={45,345,190,335};
+    static const float sy[4]={135,120,205,185};
+    int i;
+    for(i=0;i<4;i++) {
+        float dx=playerX-sx[i],dy=playerY-sy[i];
+        if(dx*dx+dy*dy<1100.0f) return i+1;
+    }
+    return 0;
+}
+
+static void finishCurrentTask(void)
+{
+    if(!(completedTaskMask & (1u<<taskIndex))) {
+        completedTaskMask |= (1u<<taskIndex);
+        tasksDone++;
+    }
+    taskProgress=0;
+    taskInputIndex=0;
+    taskTimer=0;
+    scene=SCENE_GAME;
+}
+
+static void updateTaskInput(unsigned int buttons, unsigned int pressed)
+{
+    if(taskIndex==TASK_WIRES) {
+        if(pressed&PSP_CTRL_LEFT) taskInputIndex=(taskInputIndex+3)%4;
+        if(pressed&PSP_CTRL_RIGHT) taskInputIndex=(taskInputIndex+1)%4;
+        if(pressed&PSP_CTRL_CROSS) {
+            taskProgress++;
+            if(taskProgress>=4) finishCurrentTask();
+        }
+    } else if(taskIndex==TASK_CARD) {
+        if(pressed&PSP_CTRL_LEFT) { if(taskInputIndex>0) taskInputIndex--; }
+        if(pressed&PSP_CTRL_RIGHT) { if(taskInputIndex<10) taskInputIndex++; }
+        if(pressed&PSP_CTRL_CROSS) {
+            if(taskInputIndex>=4 && taskInputIndex<=6) finishCurrentTask();
+            else taskInputIndex=0;
+        }
+    } else if(taskIndex==TASK_ASTEROIDS) {
+        if(pressed&(PSP_CTRL_UP|PSP_CTRL_DOWN|PSP_CTRL_LEFT|PSP_CTRL_RIGHT))
+            taskInputIndex++;
+        if(pressed&PSP_CTRL_CROSS) {
+            taskProgress++;
+            if(taskProgress>=5) finishCurrentTask();
+        }
+    } else if(taskIndex==TASK_FUEL_UPPER || taskIndex==TASK_FUEL_LOWER) {
+        if(buttons&PSP_CTRL_CROSS) {
+            if(++taskTimer>=45) { taskProgress=3; finishCurrentTask(); }
+            else taskProgress=taskTimer/15;
+        } else if(taskTimer>0 && taskTimer<45) {
+            taskTimer=0; taskProgress=0;
+        }
+    } else if(taskIndex==TASK_REACTOR) {
+        static const unsigned int sequence[4]={PSP_CTRL_UP,PSP_CTRL_RIGHT,PSP_CTRL_DOWN,PSP_CTRL_LEFT};
+        if(pressed&(PSP_CTRL_UP|PSP_CTRL_RIGHT|PSP_CTRL_DOWN|PSP_CTRL_LEFT)) {
+            unsigned int wanted=sequence[taskProgress&3];
+            if(pressed&wanted) {
+                taskProgress++;
+                if(taskProgress>=8) finishCurrentTask();
+            } else taskProgress=0;
+        }
+    } else if(taskIndex==TASK_DOWNLOAD) {
+        if(pressed&PSP_CTRL_CROSS) {
+            if(taskProgress<3) taskProgress++;
+            if(taskProgress>=3) finishCurrentTask();
+        }
+    }
 }
 
 /* -------------------------------------------------- */
