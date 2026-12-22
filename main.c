@@ -944,8 +944,10 @@ static void drawMap(void)
         }
     }
 
-    drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
-                         skins[skin], animationFrame, playerMoving);
+    if(!playerInVent) {
+        drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
+                             skins[skin], animationFrame, playerMoving);
+    }
 
     crewmateScale = 1.0f;
 
@@ -1591,7 +1593,7 @@ static void handleInput(unsigned int buttons,
             if (pressed & PSP_CTRL_CROSS) {
                 int t = nearTask();
                 if(role==ROLE_CREWMATE && sabotageType!=SABOTAGE_NONE &&
-                   nearSabotageConsole()>0) {
+                   nearSabotageConsole()==sabotageType) {
                     sabotageRepairProgress++;
                     if(sabotageRepairProgress>=3) {
                         sabotageType=SABOTAGE_NONE;
