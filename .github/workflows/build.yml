@@ -39,10 +39,10 @@ jobs:
         shell: bash
         run: |
           VERSION="$(echo "$GITHUB_REF_NAME" | sed 's/^v//')"
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.6; fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.8; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
           OTA_TEST_BUILD=0
-          if [ "$GITHUB_REF_NAME" = "v0.5.7" ]; then OTA_TEST_BUILD=1; fi
+          if [ "$GITHUB_REF_NAME" = "v0.5.9" ]; then OTA_TEST_BUILD=1; fi
           echo "OTA_TEST_BUILD=$OTA_TEST_BUILD" >> "$GITHUB_ENV"
 
       - name: Download pinned transport archives
@@ -64,12 +64,12 @@ jobs:
         run: |
           set -eu
           make clean
-          make VERSION=0.5.6 OTA_TEST_BUILD=0
+          make VERSION=0.5.8 OTA_TEST_BUILD=0
           mkdir -p release-assets/stable release-assets/ota-test
           cp EBOOT.PBP release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
           (cd release-assets/stable && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
           make clean
-          make VERSION=0.5.7 OTA_TEST_BUILD=1
+          make VERSION=0.5.9 OTA_TEST_BUILD=1
           cp EBOOT.PBP release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
           (cd release-assets/ota-test && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
           cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP EBOOT.PBP
@@ -87,7 +87,17 @@ jobs:
           cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
           cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
           cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
-          cp "Assets/Pictures/ic_TheSkeldMap.png" "$ROOT/data/art/"
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          source = Image.open("Assets/Pictures/ic_TheSkeldMap.png").convert("RGBA")
+          # The original is 8636x5000 (43 megapixels). Pre-scale it for the PSP:
+          # this keeps decoding fast and avoids exhausting the PSP's limited RAM.
+          source.resize((480, 272), Image.Resampling.LANCZOS).save(
+              "package/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
+              format="PNG", optimize=True
+          )
+          PY
           cp "third_party/tilefinch_transport/certs/roots.pem" "$ROOT/data/roots.pem"
 
       - name: Upload stable and OTA test release assets
@@ -164,9 +174,9 @@ jobs:
       - name: Publish stable release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.6
+          tag_name: v0.5.8
           target_commitish: feature/0.6.0-integrated-systems
-          name: Among Us PSP 0.5.6 - Stable
+          name: Among Us PSP 0.5.8 - Stable
           files: |
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
             release-assets/stable/AmongUsPSP-Game-EBOOT.PBP.sha256
@@ -177,10 +187,10 @@ jobs:
       - name: Publish OTA test pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.7
+          tag_name: v0.5.9
           target_commitish: feature/0.6.0-integrated-systems
-          name: Among Us PSP 0.5.7 - OTA Test
-          body: "Pre-release de test OTA : installer d'abord la version stable 0.5.6, puis lancer la mise a jour depuis Parametres > OTA."
+          name: Among Us PSP 0.5.9 - OTA Test
+          body: "Pre-release de test OTA : installer d'abord la version stable 0.5.8, puis lancer la mise a jour depuis Parametres > OTA."
           files: |
             release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
             release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP.sha256
