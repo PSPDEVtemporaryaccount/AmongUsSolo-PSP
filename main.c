@@ -1609,7 +1609,7 @@ static int nearTask(void)
     return found;
 }
 
-static int nearSecurityConsole(void)static int nearSecurityConsole(void)
+static int nearSecurityConsole(void)
 {
     float dx=playerX-145.0f,dy=playerY-132.0f;
     return dx*dx+dy*dy<1300.0f;
