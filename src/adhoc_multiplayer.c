@@ -18,6 +18,7 @@ typedef struct {
     unsigned int sequence;
     unsigned char type;
     unsigned char color;
+    unsigned char cosmetic;
     unsigned short x;
     unsigned short y;
     char name[24];
@@ -198,7 +199,7 @@ static int find_remote(const unsigned char *mac)
     return freeSlot;
 }
 
-void adhoc_update(int x, int y, int color)
+void adhoc_update(int x, int y, int color, int cosmetic)
 {
     unsigned char broadcast[6]={255,255,255,255,255,255};
     AdhocPacket packet;
@@ -236,6 +237,7 @@ void adhoc_update(int x, int y, int color)
         remotes[slot].x=packet.x;
         remotes[slot].y=packet.y;
         remotes[slot].color=packet.color%10;
+        remotes[slot].cosmetic=packet.cosmetic;
         remotes[slot].just_joined=1;
         remoteSeen[slot]=frameCounter;
     }
@@ -260,6 +262,7 @@ void adhoc_update(int x, int y, int color)
         packet.sequence=++sequenceNo;
         packet.type=ADHOC_PACKET_STATE;
         packet.color=(unsigned char)(color%10);
+        packet.cosmetic=(unsigned char)(cosmetic<0?255:(cosmetic%12));
         packet.x=(unsigned short)(x<0?0:(x>65535?65535:x));
         packet.y=(unsigned short)(y<0?0:(y>65535?65535:y));
         strncpy(packet.name,localName,sizeof(packet.name)-1);
