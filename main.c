@@ -1717,7 +1717,7 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
         if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
         if((pressed&PSP_CTRL_CROSS)&&taskInputIndex==target){if(++taskProgress>=3)finishCurrentTask();}
     } else if(taskIndex==TASK_ALIGN_ENGINE) {
-        if(pressed&PSP_CTRL_CROSS) { if(taskTimer%9>=3&&taskTimer%9<=5){taskProgress++;taskTimer=0;if(taskProgress>=2)finishCurrentTask();} }
+        if(pressed&PSP_CTRL_CROSS) { if(taskTimer%27>=12&&taskTimer%27<=14){taskProgress++;taskTimer=0;if(taskProgress>=2)finishCurrentTask();} }
         else taskTimer++;
     } else if(taskIndex==TASK_CLEAN_O2) {
         if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+7)%8;
