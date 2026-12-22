@@ -111,6 +111,7 @@ static int taskTimer = 0;
 static int sabotageType = SABOTAGE_NONE;
 static int sabotageTimer = 0;
 static int sabotageRepairProgress = 0;
+static int sabotageFrameCounter = 0;
 static int playerInVent = 0;
 static int ventRoom = -1;
 static int selectedCamera = 0;
@@ -472,7 +473,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;completedTaskMask=0;taskInputIndex=0;taskTimer=0;sabotageType=SABOTAGE_NONE;sabotageTimer=0;sabotageRepairProgress=0;playerInVent=0;ventRoom=-1;win=0;aiFrame=0;selectedVote=0;
+    playerX=252.0f;playerY=90.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;completedTaskMask=0;taskInputIndex=0;taskTimer=0;sabotageType=SABOTAGE_NONE;sabotageTimer=0;sabotageRepairProgress=0;sabotageFrameCounter=0;playerInVent=0;ventRoom=-1;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
     aiGame.bots[0].name = "JEB_";
@@ -921,6 +922,19 @@ static void drawMap(void)
                      RGB(255,210,90), 1);
     }
 
+    /* Les taches non terminees sont signalees directement sur la carte. */
+    if(role==ROLE_CREWMATE) {
+        static const float tx[TASK_COUNT]={190,335,380,100,100,45,335};
+        static const float ty[TASK_COUNT]={205,170,55,60,205,135,155};
+        int t;
+        for(t=0;t<TASK_COUNT;t++) if(!(completedTaskMask&(1u<<t))) {
+            float sx=worldToScreenX(tx[t]), sy=worldToScreenY(ty[t]);
+            drawOval(sx,sy,8*SKELD_CAMERA_ZOOM,8*SKELD_CAMERA_ZOOM,RGB(255,220,75));
+            drawOval(sx+2*SKELD_CAMERA_ZOOM,sy+2*SKELD_CAMERA_ZOOM,
+                     4*SKELD_CAMERA_ZOOM,4*SKELD_CAMERA_ZOOM,RGB(20,35,50));
+        }
+    }
+
     /* Tous les personnages utilisent les memes coordonnees monde. */
     for (i = 0; i < botCount; ++i) {
         float bx, by, sx, sy;
@@ -978,7 +992,14 @@ static void drawMap(void)
         rect(8, 60, 105, 5, RGB(60,30,30));
         rect(8, 60, 105.0f*sabotageRepairProgress/3.0f, 5, RGB(255,80,65));
     }
-    if(playerInVent) drawCentered(84, "DANS UNE VENTILATION", RGB(100,230,255), 2);
+    if(playerInVent) {
+        char ventLabel[40];
+        sprintf(ventLabel,"SORTIE %d/5",ventRoom+1);
+        drawCentered(84, "DANS UNE VENTILATION", RGB(100,230,255), 2);
+        drawCentered(108, ventLabel, RGB(255,230,120), 1);
+        drawCentered(126, "GAUCHE/DROITE : CHOISIR", RGB(230,240,255), 1);
+        drawCentered(144, "X : SORTIR", RGB(255,255,255), 1);
+    }
     drawText(8, 254, "X TACHE  TRIANGLE VENT/SABOTAGE  START REUNION",
              RGB(255,255,255), 1);
 }
@@ -1751,7 +1772,8 @@ int main(void)
         handleInput(pad.Buttons | analogButtons, pressed);
         if(scene==SCENE_GAME||scene==SCENE_MEETING){
             if(scene==SCENE_GAME && sabotageType!=SABOTAGE_NONE &&
-               ++animationFrame%60==0) {
+               ++sabotageFrameCounter>=60) {
+                sabotageFrameCounter=0;
                 if(sabotageTimer>0) sabotageTimer--;
                 if(sabotageTimer<=0) {
                     win=(role==ROLE_IMPOSTOR);
