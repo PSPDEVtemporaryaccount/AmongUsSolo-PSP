@@ -1519,7 +1519,11 @@ static void updateTaskInput(unsigned int buttons, unsigned int pressed)
         if(pressed&PSP_CTRL_LEFT)taskInputIndex=(taskInputIndex+3)%4;
         if(pressed&PSP_CTRL_RIGHT)taskInputIndex=(taskInputIndex+1)%4;
         if(pressed&PSP_CTRL_CROSS) {
-            if(taskInputIndex==wireTarget[taskProgress%4])taskProgress++;
+            {
+                int panel=taskProgress/4;
+                int wanted=(taskProgress%4-panel+4)%4;
+                if(taskInputIndex==wanted)taskProgress++;
+            }
             if(taskProgress>=12)finishCurrentTask();
         }
     } else if(taskIndex==TASK_CARD) {
