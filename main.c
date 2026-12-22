@@ -446,6 +446,40 @@ static unsigned int *splashTexture = NULL;
 static int mainMenuTextureLoaded = 0;
 static int theSkeldTextureLoaded = 0;
 
+/* Camera monde : la carte defile sous le joueur, comme dans Among Us. */
+#define SKELD_WORLD_W 480.0f
+#define SKELD_WORLD_H 272.0f
+#define SKELD_CAMERA_ZOOM 1.45f
+static float mapCameraX = 0.0f;
+static float mapCameraY = 0.0f;
+
+static void updateMapCamera(void)
+{
+    float viewW = (float)SW / SKELD_CAMERA_ZOOM;
+    float viewH = (float)SH / SKELD_CAMERA_ZOOM;
+
+    mapCameraX = playerX - viewW * 0.5f;
+    mapCameraY = playerY - viewH * 0.5f;
+
+    if (mapCameraX < 0.0f) mapCameraX = 0.0f;
+    if (mapCameraY < 0.0f) mapCameraY = 0.0f;
+    if (mapCameraX > SKELD_WORLD_W - viewW)
+        mapCameraX = SKELD_WORLD_W - viewW;
+    if (mapCameraY > SKELD_WORLD_H - viewH)
+        mapCameraY = SKELD_WORLD_H - viewH;
+}
+
+static float worldToScreenX(float worldX)
+{
+    return (worldX - mapCameraX) * SKELD_CAMERA_ZOOM;
+}
+
+static float worldToScreenY(float worldY)
+{
+    return (worldY - mapCameraY) * SKELD_CAMERA_ZOOM;
+}
+
+
 /*
  * Lit un PNG en flux et le redimensionne directement vers une texture PSP
  * 480x272 (stockee dans un buffer 512x512). Cela evite de decoder les
@@ -637,6 +671,37 @@ static void drawTexture(unsigned int *texture)
     sceGuDisable(GU_TEXTURE_2D);
 }
 
+/* Dessine la carte en zoom, avec un decalage de camera en coordonnees monde. */
+static void drawMapTexture(void)
+{
+    MenuTextureVertex *v;
+    float left = -mapCameraX * SKELD_CAMERA_ZOOM;
+    float top = -mapCameraY * SKELD_CAMERA_ZOOM;
+    float right = left + SKELD_WORLD_W * SKELD_CAMERA_ZOOM;
+    float bottom = top + SKELD_WORLD_H * SKELD_CAMERA_ZOOM;
+
+    if (!theSkeldTexture) return;
+
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexImage(0, 512, 512, 512, theSkeldTexture);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+
+    v = (MenuTextureVertex *)sceGuGetMemory(sizeof(MenuTextureVertex) * 4);
+    v[0].u = 0.0f;   v[0].v = 0.0f;   v[0].x = left;  v[0].y = top;
+    v[1].u = 480.0f; v[1].v = 0.0f;   v[1].x = right; v[1].y = top;
+    v[2].u = 0.0f;   v[2].v = 272.0f; v[2].x = left;  v[2].y = bottom;
+    v[3].u = 480.0f; v[3].v = 272.0f; v[3].x = right; v[3].y = bottom;
+    v[0].color = v[1].color = v[2].color = v[3].color = 0xFFFFFFFF;
+    v[0].z = v[1].z = v[2].z = v[3].z = 0.0f;
+
+    sceGuDrawArray(GU_TRIANGLE_STRIP,
+        GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF |
+        GU_TRANSFORM_2D, 4, NULL, v);
+    sceGuDisable(GU_TEXTURE_2D);
+}
+
 static void drawSplash(void)
 {
     if (splashTexture) drawTexture(splashTexture);
@@ -769,40 +834,44 @@ static void drawMap(void)
     int i;
     char buf[32];
 
-    /* The Skeld est une vraie texture PNG, pas un plan dessine en rectangles. */
+    /* La camera suit le joueur et reste dans les limites de la carte. */
+    updateMapCamera();
+
     if (theSkeldTextureLoaded) {
-        drawTexture(theSkeldTexture);
+        drawMapTexture();
     } else {
         rect(0, 0, SW, SH, RGB(18,25,34));
         drawCentered(118, "THE SKELD PNG INTROUVABLE",
                      RGB(255,210,90), 1);
     }
 
-    /* Les equipiers et le joueur restent animes au-dessus de la carte. */
+    /* Tous les personnages utilisent les memes coordonnees monde. */
     for (i = 0; i < botCount; ++i) {
-        float bx, by;
+        float bx, by, sx, sy;
         botPosition(i, &bx, &by);
+        sx = worldToScreenX(bx);
+        sy = worldToScreenY(by);
         if (aiGame.bots[i].alive) {
             int botMoving =
                 (aiGame.bots[i].room != aiGame.bots[i].target_room);
             if (i == 0) {
-                drawCrewmateAnimated(bx, by, jebRainbowColor(animationFrame),
+                drawCrewmateAnimated(sx, sy, jebRainbowColor(animationFrame),
                                      animationFrame, botMoving);
-                drawText((int)bx + 2, (int)by - 10, "JEB_",
+                drawText((int)sx + 2, (int)sy - 10, "JEB_",
                          RGB(255,255,255), 1);
             } else {
-                drawCrewmateAnimated(bx, by, skins[(i + 2) % 10],
+                drawCrewmateAnimated(sx, sy, skins[(i + 2) % 10],
                                      animationFrame + i * 3, botMoving);
             }
         } else {
-            drawDead(bx, by);
+            drawDead(sx, sy);
         }
     }
 
-    drawCrewmateAnimated(playerX, playerY, skins[skin],
-                         animationFrame, playerMoving);
+    drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
+                         skins[skin], animationFrame, playerMoving);
 
-    /* HUD conserve au-dessus de la texture de fond. */
+    /* HUD conserve a l'ecran : il ne defile pas avec la carte. */
     rect(0, 0, SW, 18, RGB(5,8,18));
     sprintf(buf, "TACHES %d/%d", tasksDone, tasksTotal);
     drawText(8, 5, buf, RGB(255,255,255), 1);
