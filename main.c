@@ -867,6 +867,133 @@ static void drawCreateGame(void)
     drawCentered(255,"X SOLO   TRIANGLE MULTI   O RETOUR",RGB(255,255,255),1);
 }
 
+static void drawMultiplayerMenu(void)
+{
+    const char *items[4]={"CREER UNE SALLE","REJOINDRE UNE SALLE","COSMICUBES","RETOUR"};
+    int i;
+    rect(0,0,SW,SH,RGB(7,14,28));
+    rect(18,18,444,236,RGB(20,37,55));
+    drawCentered(30,"MULTIJOUEUR LOCAL",RGB(255,255,255),2);
+    drawCentered(58,"WI-FI AD-HOC PSP",RGB(80,225,230),1);
+    for(i=0;i<4;i++){
+        unsigned int col=(i==multiplayerCursor)?RGB(80,235,220):RGB(205,220,235);
+        rect(86,88+i*34,308,25,(i==multiplayerCursor)?RGB(28,85,91):RGB(13,28,43));
+        drawCentered(95+i*34,items[i],col,1);
+    }
+    drawCentered(236,"X VALIDER   O RETOUR",RGB(230,235,245),1);
+}
+
+static void drawScanRooms(void)
+{
+    int i;
+    rect(0,0,SW,SH,RGB(5,13,26));
+    drawCentered(24,"SALLES DISPONIBLES",RGB(255,255,255),2);
+    if(adhoc_is_scanning()) drawCentered(62,"RECHERCHE EN COURS...",RGB(90,220,235),1);
+    else if(adhoc_room_count()==0) drawCentered(94,"AUCUNE SALLE AUS TROUVEE",RGB(255,190,100),1);
+    for(i=0;i<adhoc_room_count() && i<6;i++){
+        unsigned int col=(i==roomCursor)?RGB(80,245,220):RGB(215,225,235);
+        rect(62,76+i*27,356,22,(i==roomCursor)?RGB(24,72,78):RGB(16,31,46));
+        drawCentered(82+i*27,adhoc_room_name(i),col,1);
+    }
+    drawCentered(235,"X REJOINDRE   TRIANGLE ACTUALISER",RGB(220,230,240),1);
+    drawCentered(253,"O RETOUR",RGB(170,190,210),1);
+}
+
+static void drawLobby(void)
+{
+    static const float px[5]={94,164,240,316,386};
+    static const float py[5]={154,126,112,126,154};
+    int i, humans=adhoc_human_count();
+    rect(0,0,SW,SH,RGB(4,10,22));
+    /* Baies vitrees et coque de la navette d'attente. */
+    rect(18,20,444,205,RGB(35,51,70));
+    rect(25,27,430,190,RGB(12,24,40));
+    for(i=0;i<5;i++){
+        rect(42+i*82,42,60,34,RGB(20,70,92));
+        rect(46+i*82,46,52,26,RGB(55,145,165));
+        rect(48+i*82,48,48,3,RGB(155,225,235));
+    }
+    drawOval(55,125,370,78,RGB(28,38,53));
+    rect(85,158,310,28,RGB(47,58,74));
+    rect(105,162,270,4,RGB(100,125,145));
+    drawCentered(8,"NAVETTE - SALLE D'ATTENTE",RGB(245,250,255),1);
+    drawCrewmateAnimated(px[0]-17,py[0],skins[skin],animationFrame,1);
+    drawText((int)px[0]-25,(int)py[0]+42,"TOI",RGB(255,255,255),1);
+    for(i=0;i<ADHOC_MAX_REMOTE;i++){
+        const AdhocRemotePlayer *p=adhoc_remote_player(i);
+        if(p && p->active){
+            drawCrewmateAnimated(px[i+1]-17,py[i+1],skins[p->color],animationFrame+i*5,1);
+            drawText((int)px[i+1]-28,(int)py[i+1]+42,p->name,RGB(235,245,255),1);
+        }else{
+            drawOval(px[i+1]-12,py[i+1]+9,24,24,RGB(30,45,60));
+            rect(px[i+1]-7,py[i+1]+17,14,9,RGB(65,85,105));
+        }
+    }
+    if(lobbyArrivalFrames>0){
+        int radius=12+(45-lobbyArrivalFrames)%20;
+        drawOval(228-radius,88-radius,2*radius,2*radius,RGB(70,235,230));
+    }
+    drawCentered(205,adhoc_is_connected()?"CONNEXION AD-HOC ETABLIE":"CONNEXION A LA NAVETTE...",RGB(100,235,220),1);
+    {
+        char status[48];
+        int bots=10-humans;
+        if(bots<0)bots=0;
+        snprintf(status,sizeof(status),"JOUEURS %d/10  -  BOTS EN RESERVE %d",humans,bots);
+        drawCentered(225,status,RGB(230,235,245),1);
+    }
+    if(adhoc_is_host()) drawCentered(246,"X : LANCER LA PARTIE",RGB(90,245,160),1);
+    else drawCentered(246,"EN ATTENTE DU CREATEUR",RGB(200,215,230),1);
+    drawCentered(263,"O : QUITTER LA SALLE",RGB(175,190,210),1);
+}
+
+static void drawCosmetics(void)
+{
+    static const char *tracks[3]={"NEBULA","DEEP SEA","STARFALL"};
+    static const unsigned int trackColors[3]={RGB(150,90,220),RGB(45,180,210),RGB(245,165,65)};
+    int i;
+    rect(0,0,SW,SH,RGB(8,12,29));
+    drawCentered(20,"COSMICUBES",RGB(255,255,255),2);
+    drawCentered(45,"PROGRESSION COSMETIQUE LOCALE",RGB(150,190,220),1);
+    drawOval(200,63,80,62,trackColors[cosmeticTrack]);
+    rect(221,75,38,38,RGB(220,235,255));
+    rect(229,83,22,22,trackColors[cosmeticTrack]);
+    drawCentered(133,tracks[cosmeticTrack],trackColors[cosmeticTrack],2);
+    for(i=0;i<4;i++){
+        unsigned int bit=1u<<(cosmeticTrack*4+i);
+        unsigned int col=(cosmeticUnlocks&bit)?RGB(80,235,150):RGB(95,110,130);
+        rect(54+i*96,159,68,34,col);
+        drawCentered(171+i*0,"",col,1);
+        if(cosmeticUnlocks&bit) drawText(78+i*96,172,"OK",RGB(8,20,25),1);
+        else drawText(78+i*96,172,"3",RGB(255,255,255),1);
+        if(i==cosmeticNode) rect(52+i*96,157,72,38,RGB(255,245,120));
+    }
+    {
+        char credits[40];
+        snprintf(credits,sizeof(credits),"ETOILES : %d",cosmeticCredits);
+        drawCentered(213,credits,RGB(255,225,110),1);
+    }
+    drawCentered(238,"GAUCHE/DROITE : CUBE  HAUT/BAS : NOEUD",RGB(190,205,225),1);
+    drawCentered(257,"X : DEVERROUILLER (3)   O : RETOUR",RGB(235,240,250),1);
+}
+
+static void playLobbyArrivalSound(void)
+{
+    int i;
+    if(lobbySoundChannel<0)
+        lobbySoundChannel=sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL,2048,PSP_AUDIO_FORMAT_STEREO);
+    if(lobbySoundChannel<0)return;
+    for(i=0;i<2048;i++){
+        float t=(float)i/44100.0f;
+        float envelope=(1.0f-(float)i/2048.0f);
+        float freq=740.0f+360.0f*(float)i/2048.0f;
+        short sample=(short)(sinf(6.2831853f*freq*t)*envelope*4200.0f);
+        lobbySound[i*2]=sample;
+        lobbySound[i*2+1]=sample;
+    }
+    sceAudioOutputPannedBlocking(lobbySoundChannel,PSP_AUDIO_VOLUME_MAX/2,
+                                 PSP_AUDIO_VOLUME_MAX/2,lobbySound);
+}
+
 /* -------------------------------------------------- */
 /* PARAMETRES                                          */
 /* -------------------------------------------------- */
