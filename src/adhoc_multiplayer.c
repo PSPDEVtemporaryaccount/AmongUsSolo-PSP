@@ -12,6 +12,7 @@
 #define ADHOC_PACKET_MAGIC 0x41555350u
 #define ADHOC_PACKET_STATE 1
 #define ADHOC_PACKET_START 2
+#define ADHOC_PACKET_ACK 3
 
 typedef struct {
     unsigned int magic;
@@ -42,6 +43,9 @@ static int frameCounter;
 static int startBroadcastFrames;
 static int startBotCount = 9;
 static unsigned int sequenceNo;
+static unsigned int startSequence;
+static unsigned int lastReceivedStartSequence;
+static unsigned int remoteStartAck[ADHOC_MAX_REMOTE];
 static unsigned char localMac[8];
 static char localName[24] = "CREWMATE";
 static char roomNames[ADHOC_MAX_ROOMS][9];
@@ -225,12 +229,41 @@ void adhoc_update(int x, int y, int color, int cosmetic)
         int slot;
         if (r < 0) break;
         if (len != sizeof(packet) || packet.magic != ADHOC_PACKET_MAGIC) continue;
-        if (packet.type == ADHOC_PACKET_START) { startBotCount=packet.bots; startEvent=1; continue; }
+        if (packet.type == ADHOC_PACKET_ACK) {
+            if (hostMode && packet.sequence == startSequence) {
+                int ackSlot;
+                for (ackSlot=0;ackSlot<ADHOC_MAX_REMOTE;ackSlot++) {
+                    if (remotes[ackSlot].active && memcmp(remoteMacs[ackSlot],mac,6)==0) {
+                        remoteStartAck[ackSlot]=packet.sequence;
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if (packet.type == ADHOC_PACKET_START) {
+            if (!hostMode) {
+                AdhocPacket ack;
+                memset(&ack,0,sizeof(ack));
+                ack.magic=ADHOC_PACKET_MAGIC;
+                ack.type=ADHOC_PACKET_ACK;
+                ack.sequence=packet.sequence;
+                /* ACK every retry, but launch the client only once. */
+                sceNetAdhocPdpSend(pdpId,mac,ADHOC_PORT,&ack,sizeof(ack),0,1);
+                if (packet.sequence != 0 && packet.sequence != lastReceivedStartSequence) {
+                    lastReceivedStartSequence=packet.sequence;
+                    startBotCount=packet.bots;
+                    startEvent=1;
+                }
+            }
+            continue;
+        }
         if (packet.type != ADHOC_PACKET_STATE) continue;
         slot=find_remote(mac);
         if (slot < 0) continue;
         if (!remotes[slot].active) {
             remotes[slot].active=1;
+            remoteStartAck[slot]=0;
             joinedEvent++;
             remoteCount++;
         }
@@ -247,16 +280,29 @@ void adhoc_update(int x, int y, int color, int cosmetic)
         if (remotes[i].active && frameCounter-remoteSeen[i]>360) {
             memset(&remotes[i],0,sizeof(remotes[i]));
             memset(remoteMacs[i],0,6);
+            remoteStartAck[i]=0;
             remoteCount--;
         }
     }
 
-    if (startBroadcastFrames > 0 && (frameCounter % 12)==0) {
-        memset(&packet,0,sizeof(packet));
-        packet.magic=ADHOC_PACKET_MAGIC;
-        packet.type=ADHOC_PACKET_START;
-        sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
-        startBroadcastFrames--;
+    if (startBroadcastFrames > 0) {
+        int allAcknowledged=1;
+        for (i=0;i<ADHOC_MAX_REMOTE;i++) {
+            if (remotes[i].active && remoteStartAck[i] != startSequence) {
+                allAcknowledged=0;
+                break;
+            }
+        }
+        if (allAcknowledged) startBroadcastFrames=0;
+        else if ((frameCounter % 12)==0) {
+            memset(&packet,0,sizeof(packet));
+            packet.magic=ADHOC_PACKET_MAGIC;
+            packet.sequence=startSequence;
+            packet.type=ADHOC_PACKET_START;
+            packet.bots=(unsigned char)startBotCount;
+            sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
+            startBroadcastFrames--;
+        }
     }
     if ((frameCounter++ % 6)==0) {
         memset(&packet,0,sizeof(packet));
@@ -278,9 +324,14 @@ void adhoc_start_game(int bot_count)
     AdhocPacket packet;
     if (!hostMode || pdpId<0) return;
     startBotCount=bot_count;
-    startBroadcastFrames=60;
+    startSequence++;
+    if (startSequence==0) startSequence=1;
+    lastReceivedStartSequence=0;
+    memset(remoteStartAck,0,sizeof(remoteStartAck));
+    startBroadcastFrames=600; /* Retry for up to ~10 seconds if an ACK is lost. */
     memset(&packet,0,sizeof(packet));
     packet.magic=ADHOC_PACKET_MAGIC;
+    packet.sequence=startSequence;
     packet.type=ADHOC_PACKET_START;
     packet.bots=(unsigned char)startBotCount;
     sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
@@ -294,6 +345,9 @@ void adhoc_leave(void)
     if (connected) sceNetAdhocctlDisconnect();
     connected=0; hostMode=0; scanPending=0; scanReady=0;
     roomsFound=0; remoteCount=0; frameCounter=0;
+    startBroadcastFrames=0; startEvent=0; joinedEvent=0;
+    startSequence=0; lastReceivedStartSequence=0;
+    memset(remoteStartAck,0,sizeof(remoteStartAck));
     memset(remotes,0,sizeof(remotes));
     memset(remoteMacs,0,sizeof(remoteMacs));
 }
