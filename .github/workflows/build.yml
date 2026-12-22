@@ -41,6 +41,9 @@ jobs:
           VERSION="$(echo "$GITHUB_REF_NAME" | sed 's/^v//')"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VERSION=0.5.6; fi
           echo "AMONGUS_VERSION=$VERSION" >> "$GITHUB_ENV"
+          OTA_TEST_BUILD=0
+          if [ "$GITHUB_REF_NAME" = "v0.5.7" ]; then OTA_TEST_BUILD=1; fi
+          echo "OTA_TEST_BUILD=$OTA_TEST_BUILD" >> "$GITHUB_ENV"
 
       - name: Download pinned transport archives
         uses: actions/download-artifact@v4
@@ -58,7 +61,7 @@ jobs:
           cmake --build build/ota-transport --target amongus_psp_transport --parallel 2
 
       - name: Compile PSP game slot
-        run: make VERSION="$AMONGUS_VERSION"
+        run: make VERSION="$AMONGUS_VERSION" OTA_TEST_BUILD="$OTA_TEST_BUILD"
 
       - name: Compile stable A/B launcher
         run: make -C launcher
@@ -134,11 +137,18 @@ jobs:
           name: AmongUsPSP-OTA-release-assets
           path: ota-release
 
+      - name: Download first-install package
+        uses: actions/download-artifact@v4
+        with:
+          name: AmongUsPSP-A-B-bootstrap
+          path: .
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             ota-release/AmongUsPSP-Game-EBOOT.PBP
             ota-release/AmongUsPSP-Game-EBOOT.PBP.sha256
+            AmongUsPSP-A-B-Install.zip
           generate_release_notes: true
           draft: false
