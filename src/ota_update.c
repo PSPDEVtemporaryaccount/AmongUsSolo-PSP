@@ -664,9 +664,23 @@ int ota_update_start_install(void)
 
 int ota_update_reboot_to_launcher(void)
 {
-    SceKernelLoadExecParam param;
     const char *path=OTA_ROOT "/EBOOT.PBP";
-    memset(&param,0,sizeof(param));param.size=sizeof(param);
-    param.args=(SceSize)(strlen(path)+1);param.argp=(void *)path;
+    struct SceKernelLoadExecVSHParam cfw_param;
+    SceKernelLoadExecParam param;
+
+    /* Prefer the CFW VSH handoff for Memory Stick EBOOTs. */
+    memset(&cfw_param,0,sizeof(cfw_param));
+    cfw_param.size=sizeof(cfw_param);
+    cfw_param.args=(SceSize)(strlen(path)+1);
+    cfw_param.argp=(void *)path;
+    cfw_param.key="game";
+    cfw_param.unk5=0x10000;
+    if(sctrlKernelLoadExecVSHMs2)
+        return sctrlKernelLoadExecVSHMs2(path,&cfw_param);
+
+    memset(&param,0,sizeof(param));
+    param.size=sizeof(param);
+    param.args=(SceSize)(strlen(path)+1);
+    param.argp=(void *)path;
     return sceKernelLoadExec(path,&param);
 }
