@@ -11,14 +11,24 @@ static const char *names[AI_BOT_COUNT] = {
 };
 static const char *rooms[AI_ROOM_COUNT] = {
     "Cafeteria", "Weapons", "O2", "Navigation", "Shields", "Comms",
-    "Storage", "Admin", "Electrical", "Lower Engine", "Upper Engine", "MedBay"
+    "Storage", "Admin", "Electrical", "Lower Engine", "Upper Engine", "MedBay",
+    "Reactor", "Security"
 };
 static const unsigned short links[AI_ROOM_COUNT] = {
-    (1<<1)|(1<<6)|(1<<7), (1<<0)|(1<<2), (1<<1)|(1<<3),
-    (1<<2)|(1<<4), (1<<3)|(1<<5)|(1<<6), (1<<4)|(1<<6),
-    (1<<0)|(1<<4)|(1<<5)|(1<<7)|(1<<8), (1<<0)|(1<<6)|(1<<8),
-    (1<<6)|(1<<7)|(1<<9)|(1<<10), (1<<8)|(1<<10)|(1<<11),
-    (1<<8)|(1<<9)|(1<<11), (1<<9)|(1<<10)
+    (1<<1)|(1<<6)|(1<<7)|(1<<10)|(1<<11), /* Cafeteria */
+    (1<<0)|(1<<2),                       /* Weapons */
+    (1<<1)|(1<<3)|(1<<7),                /* O2 */
+    (1<<2)|(1<<4),                       /* Navigation */
+    (1<<3)|(1<<5)|(1<<6),                /* Shields */
+    (1<<4)|(1<<6)|(1<<7),                /* Comms */
+    (1<<0)|(1<<4)|(1<<5)|(1<<7)|(1<<8)|(1<<9), /* Storage */
+    (1<<0)|(1<<2)|(1<<5)|(1<<6)|(1<<8)|(1<<11), /* Admin */
+    (1<<6)|(1<<7)|(1<<9)|(1<<10)|(1<<13), /* Electrical */
+    (1<<6)|(1<<8)|(1<<10)|(1<<12),        /* Lower Engine */
+    (1<<0)|(1<<8)|(1<<9)|(1<<11)|(1<<12)|(1<<13), /* Upper Engine */
+    (1<<0)|(1<<7)|(1<<10)|(1<<13),        /* MedBay */
+    (1<<9)|(1<<10)|(1<<13),               /* Reactor */
+    (1<<8)|(1<<10)|(1<<11)|(1<<12)        /* Security */
 };
 static const int task_rooms[] = {1,2,3,4,5,7,8,11};
 static const char *task_names[] = {
