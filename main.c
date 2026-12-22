@@ -1039,7 +1039,7 @@ static void drawRole(void)
 static const char *taskNames[TASK_COUNT] = {
     "REPARER LES FILS",
     "CARTE MAGNETIQUE - ADMIN",
-    "ASTEROIDES - ARMEMENT",
+    "ANALYSE DES ASTEROIDES",
     "CARBURANT - UPPER ENGINE",
     "CARBURANT - LOWER ENGINE",
     "DEMARRER LE REACTEUR",
@@ -1093,9 +1093,9 @@ static void drawTask(void)
                 rect((float)(x-1),(float)(y-13),2,26,RGB(70,230,255));
             }
         }
-        sprintf(buf,"ASTEROIDES DETRUITS : %d/20",taskProgress);
+        sprintf(buf,"ASTEROIDES ANALYSES : %d/20",taskProgress);
         drawCentered(213,buf,RGB(255,220,100),1);
-        drawCentered(235,"CROIX : VISER   X : TIRER SUR LA CIBLE",RGB(220,240,255),1);
+        drawCentered(235,"CROIX : SELECTIONNER   X : SCANNER",RGB(220,240,255),1);
     } else if(taskIndex==TASK_FUEL_UPPER || taskIndex==TASK_FUEL_LOWER) {
         rect(105,50,270,155,RGB(35,50,62));
         if(taskProgress==0) {
