@@ -452,21 +452,31 @@ static int theSkeldTextureLoaded = 0;
 #define SKELD_CAMERA_ZOOM 1.45f
 static float mapCameraX = 0.0f;
 static float mapCameraY = 0.0f;
+static int mapCameraInitialized = 0;
 
 static void updateMapCamera(void)
 {
     float viewW = (float)SW / SKELD_CAMERA_ZOOM;
     float viewH = (float)SH / SKELD_CAMERA_ZOOM;
+    float targetX = playerX - viewW * 0.5f;
+    float targetY = playerY - viewH * 0.5f;
 
-    mapCameraX = playerX - viewW * 0.5f;
-    mapCameraY = playerY - viewH * 0.5f;
+    if (targetX < 0.0f) targetX = 0.0f;
+    if (targetY < 0.0f) targetY = 0.0f;
+    if (targetX > SKELD_WORLD_W - viewW)
+        targetX = SKELD_WORLD_W - viewW;
+    if (targetY > SKELD_WORLD_H - viewH)
+        targetY = SKELD_WORLD_H - viewH;
 
-    if (mapCameraX < 0.0f) mapCameraX = 0.0f;
-    if (mapCameraY < 0.0f) mapCameraY = 0.0f;
-    if (mapCameraX > SKELD_WORLD_W - viewW)
-        mapCameraX = SKELD_WORLD_W - viewW;
-    if (mapCameraY > SKELD_WORLD_H - viewH)
-        mapCameraY = SKELD_WORLD_H - viewH;
+    if (!mapCameraInitialized) {
+        mapCameraX = targetX;
+        mapCameraY = targetY;
+        mapCameraInitialized = 1;
+    } else {
+        /* Suivi amorti : la camera ne saute pas a chaque frame. */
+        mapCameraX += (targetX - mapCameraX) * 0.18f;
+        mapCameraY += (targetY - mapCameraY) * 0.18f;
+    }
 }
 
 static float worldToScreenX(float worldX)
@@ -726,10 +736,14 @@ static void drawMenu(void)
         /* Focus visuel sur les trois actions gerees par le jeu. */
         selectedY = selectedMenu == 0 ? 80 :
                     (selectedMenu == 1 ? 222 : 244);
-        rect(15, (float)selectedY, 145, 2, RGB(255,245,185));
-        rect(15, (float)(selectedY + 20), 145, 2, RGB(255,245,185));
-        rect(15, (float)selectedY, 2, 22, RGB(255,245,185));
-        rect(158, (float)selectedY, 2, 22, RGB(255,245,185));
+        /* Encadrement anime et repere cyan pour l'option active. */
+        rect(12, (float)(selectedY - 3), 151, 2, RGB(30,225,230));
+        rect(12, (float)(selectedY + 23), 151, 2, RGB(30,225,230));
+        rect(12, (float)(selectedY - 3), 2, 28, RGB(30,225,230));
+        rect(161, (float)(selectedY - 3), 2, 28, RGB(30,225,230));
+        rect(17, (float)(selectedY + 1), 5, 16, RGB(255,245,185));
+        drawText(22, 260, "HAUT/BAS NAVIGUER   X VALIDER",
+                 RGB(230,245,250), 1);
 #if defined(OTA_TEST_BUILD) && OTA_TEST_BUILD
         rect(0, 252, SW, 20, RGB(5, 25, 18));
         drawCentered(258, "MIS A JOUR AVEC SUCCES !", RGB(90,255,150), 1);
@@ -1078,6 +1092,78 @@ static void drawEnd(void)
 /* PROXIMITE                                           */
 /* -------------------------------------------------- */
 
+/*
+ * Zones praticables de The Skeld dans le repere 480x272 utilise par
+ * les positions des salles et des bots. Les couloirs sont des rectangles
+ * separes : le joueur ne peut plus traverser librement les murs exterieurs.
+ */
+typedef struct {
+    float left, top, right, bottom;
+} WalkRect;
+
+static const WalkRect skeldWalkAreas[] = {
+    /* Salles */
+    { 40,  34, 112,  94}, /* Upper Engine */
+    { 16,  98,  78, 166}, /* Reactor */
+    { 86, 112, 151, 171}, /* Security */
+    {153,  73, 226, 149}, /* MedBay */
+    {190,  20, 326, 116}, /* Cafeteria */
+    {318,  55, 386, 126}, /* Admin */
+    {374,  72, 449, 139}, /* Weapons */
+    {408, 111, 474, 174}, /* Navigation */
+    { 38, 177, 115, 246}, /* Lower Engine */
+    {142, 177, 226, 250}, /* Electrical */
+    {216, 177, 307, 251}, /* Storage */
+    {270, 127, 345, 194}, /* Communications */
+    {350, 178, 432, 248}, /* Shields */
+
+    /* Passages entre les salles */
+    {104,  52, 198,  82}, /* Upper Engine - Cafeteria */
+    { 66, 122,  98, 148}, /* Reactor - Security */
+    {143, 126, 166, 148}, /* Security - MedBay */
+    {202,  91,  229, 119}, /* MedBay - Cafeteria */
+    {310,  66,  337,  99}, /* Cafeteria - Admin */
+    {378,  91,  407, 116}, /* Admin - Weapons */
+    {424, 132,  454, 158}, /* Weapons - Navigation */
+    { 43, 157,  77, 193}, /* Reactor - Lower Engine */
+    { 95, 194,  158, 225}, /* Lower Engine - Electrical */
+    {210, 199,  235, 230}, /* Electrical - Storage */
+    {286, 166,  317, 196}, /* Storage - Communications */
+    {331, 163,  365, 193}, /* Communications - Shields */
+    {391, 161,  427, 194}  /* Shields - Navigation */
+};
+
+static int skeldPointIsWalkable(float x, float y)
+{
+    unsigned int i;
+    const unsigned int count =
+        (unsigned int)(sizeof(skeldWalkAreas) / sizeof(skeldWalkAreas[0]));
+
+    if (x < 12.0f || x > SKELD_WORLD_W - 12.0f ||
+        y < 12.0f || y > SKELD_WORLD_H - 12.0f)
+        return 0;
+
+    for (i = 0; i < count; ++i) {
+        const WalkRect *r = &skeldWalkAreas[i];
+        if (x >= r->left && x <= r->right &&
+            y >= r->top && y <= r->bottom)
+            return 1;
+    }
+    return 0;
+}
+
+/* Deplacement par axe : le personnage glisse le long des parois. */
+static void movePlayerWithHitboxes(float dx, float dy)
+{
+    float nextX = playerX + dx;
+    float nextY = playerY + dy;
+
+    if (skeldPointIsWalkable(nextX, playerY))
+        playerX = nextX;
+    if (skeldPointIsWalkable(playerX, nextY))
+        playerY = nextY;
+}
+
 static int nearNpc(int index)
 {
     float x,y,dx,dy;
@@ -1178,19 +1264,15 @@ static void handleInput(unsigned int buttons,
         playerMoving = (buttons & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT |
                                    PSP_CTRL_UP | PSP_CTRL_DOWN)) != 0;
 
-        if (buttons & PSP_CTRL_LEFT)
-            playerX -= speed;
-        if (buttons & PSP_CTRL_RIGHT)
-            playerX += speed;
-        if (buttons & PSP_CTRL_UP)
-            playerY -= speed;
-        if (buttons & PSP_CTRL_DOWN)
-            playerY += speed;
-
-        if (playerX < 15) playerX = 15;
-        if (playerX > 435) playerX = 435;
-        if (playerY < 25) playerY = 25;
-        if (playerY > 225) playerY = 225;
+        {
+            float moveX = 0.0f;
+            float moveY = 0.0f;
+            if (buttons & PSP_CTRL_LEFT)  moveX -= speed;
+            if (buttons & PSP_CTRL_RIGHT) moveX += speed;
+            if (buttons & PSP_CTRL_UP)    moveY -= speed;
+            if (buttons & PSP_CTRL_DOWN)  moveY += speed;
+            movePlayerWithHitboxes(moveX, moveY);
+        }
 
         if (pressed & PSP_CTRL_CROSS) {
             int t = nearTask();
