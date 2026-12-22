@@ -26,8 +26,29 @@ jobs:
           path: psp-transport-cache/
           if-no-files-found: error
 
+  prepare-artwork:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+      - name: Prepare PSP-sized artwork
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick
+          mkdir -p psp-artwork
+          convert "Assets/Pictures/ic_TheSkeldMap.png" -strip -resize '480x272!' PNG32:psp-artwork/ic_TheSkeldMap.png
+          convert "Assets/Pictures/1_20261110_004844_0000.png" -strip -resize '480x272!' PNG32:psp-artwork/1_20261110_004844_0000.png
+          convert "Assets/Pictures/InShot_20261213_013948218.png" -strip -resize '480x272!' PNG32:psp-artwork/InShot_20261213_013948218.png
+      - name: Upload PSP-sized artwork
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsPSP-artwork
+          path: psp-artwork/
+          if-no-files-found: error
+
   build:
-    needs: fetch-transport-deps
+    needs: [fetch-transport-deps, prepare-artwork]
     runs-on: ubuntu-latest
     container:
       image: pspdev/pspdev:latest
@@ -50,6 +71,12 @@ jobs:
         with:
           name: psp-transport-source-cache
           path: third_party/tilefinch_transport/third_party/cache
+
+      - name: Download prepared PSP artwork
+        uses: actions/download-artifact@v4
+        with:
+          name: AmongUsPSP-artwork
+          path: prepared-artwork
 
       - name: Build PSP cURL and Mbed TLS transport
         run: |
@@ -85,19 +112,15 @@ jobs:
           cp launcher/EBOOT.PBP "$ROOT/EBOOT.PBP"
           cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
           cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
-          cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
-          cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
-          python3 -m pip install --quiet Pillow
-          python3 - <<'PY'
-          from PIL import Image
-          source = Image.open("Assets/Pictures/ic_TheSkeldMap.png").convert("RGBA")
-          # The original is 8636x5000 (43 megapixels). Pre-scale it for the PSP:
-          # this keeps decoding fast and avoids exhausting the PSP's limited RAM.
-          source.resize((480, 272), Image.Resampling.LANCZOS).save(
-              "package/PSP/GAME/AmongUsSolo-PSP/data/art/ic_TheSkeldMap.png",
-              format="PNG", optimize=True
-          )
-          PY
+          cp prepared-artwork/1_20261110_004844_0000.png "$ROOT/data/art/"
+          cp prepared-artwork/InShot_20261213_013948218.png "$ROOT/data/art/"
+          cp prepared-artwork/ic_TheSkeldMap.png "$ROOT/data/art/"
+          # The game EBOOT is launched from slot-a or slot-b depending on OTA state.
+          # Keep assets beside both slots as well as in the install root.
+          for SLOT in slot-a slot-b; do
+            mkdir -p "$ROOT/$SLOT/data/art"
+            cp "$ROOT/data/art/"*.png "$ROOT/$SLOT/data/art/"
+          done
           cp "third_party/tilefinch_transport/certs/roots.pem" "$ROOT/data/roots.pem"
 
       - name: Upload stable and OTA test release assets
