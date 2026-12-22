@@ -392,25 +392,33 @@ static void saveAiLearning(void)
 }
 static int roomForPlayer(void)
 {
-    if(playerY<112.0f && playerX>190.0f && playerX<330.0f) return 2; /* Cafeteria */
-    if(playerX<105.0f && playerY<100.0f) return 0; /* Upper engine */
-    if(playerX<75.0f && playerY<180.0f) return 8; /* Reactor */
-    if(playerX<155.0f && playerY<180.0f) return 1; /* Security */
-    if(playerX<225.0f && playerY<145.0f) return 9; /* MedBay */
-    if(playerX<225.0f && playerY>175.0f) return 10; /* Electrical */
-    if(playerY>180.0f && playerX<330.0f) return 6; /* Storage */
-    if(playerX>315.0f && playerY<110.0f) return 3; /* Admin */
-    if(playerX>405.0f && playerY<160.0f) return 7; /* Navigation */
-    if(playerX>340.0f && playerY>180.0f) return 11; /* Shields */
-    if(playerX>260.0f && playerY>130.0f) return 5; /* Communications */
-    return 4; /* Weapons / corridors */
+    /* Index identique a la table des 14 salles de src/ai.c. */
+    if (playerX >= 210.0f && playerX <= 330.0f && playerY < 120.0f) return 0; /* Cafeteria */
+    if (playerX >= 345.0f && playerX <= 420.0f && playerY < 95.0f) return 1; /* Weapons */
+    if (playerX >= 315.0f && playerX <= 375.0f && playerY >= 90.0f && playerY < 145.0f) return 2; /* O2 */
+    if (playerX >= 415.0f && playerY >= 95.0f && playerY < 170.0f) return 3; /* Navigation */
+    if (playerX >= 355.0f && playerX <= 425.0f && playerY >= 165.0f && playerY < 235.0f) return 4; /* Shields */
+    if (playerX >= 295.0f && playerX <= 365.0f && playerY >= 215.0f) return 5; /* Comms */
+    if (playerX >= 225.0f && playerX <= 305.0f && playerY >= 165.0f) return 6; /* Storage */
+    if (playerX >= 295.0f && playerX <= 375.0f && playerY >= 130.0f && playerY < 210.0f) return 7; /* Admin */
+    if (playerX >= 155.0f && playerX < 225.0f && playerY >= 165.0f) return 8; /* Electrical */
+    if (playerX >= 65.0f && playerX <= 140.0f && playerY >= 165.0f) return 9; /* Lower Engine */
+    if (playerX >= 65.0f && playerX <= 140.0f && playerY < 100.0f) return 10; /* Upper Engine */
+    if (playerX >= 175.0f && playerX <= 230.0f && playerY >= 70.0f && playerY < 155.0f) return 11; /* MedBay */
+    if (playerX < 85.0f && playerY >= 95.0f && playerY < 175.0f) return 12; /* Reactor */
+    if (playerX >= 120.0f && playerX < 180.0f && playerY >= 112.0f && playerY < 175.0f) return 13; /* Security */
+    return 0; /* Couloirs : Cafeteria comme zone logique de repli. */
 }
 static void roomPosition(int room,float *x,float *y)
 {
-    /* Centres des 12 zones logiques de The Skeld, en 480x272. */
-    static const float px[AI_ROOM_COUNT]={82,126,255,350,420,300,260,438,48,190,185,390};
-    static const float py[AI_ROOM_COUNT]={62,142,68,82,120,158,218,140,130,112,215,220};
-    if(room<0||room>=AI_ROOM_COUNT)room=2;
+    /* Positions libres dans les 14 vraies salles du PNG The Skeld. */
+    static const float px[AI_ROOM_COUNT]={
+        270,390,340,440,400,310,280,350,210,110,110,180,25,165
+    };
+    static const float py[AI_ROOM_COUNT]={
+        110,80,125,150,215,250,230,185,225,220,85,130,150,155
+    };
+    if(room<0||room>=AI_ROOM_COUNT)room=0;
     *x=px[room];*y=py[room];
 }
 static void botPosition(int index,float *x,float *y)
@@ -421,7 +429,7 @@ static void botPosition(int index,float *x,float *y)
 }
 static void initGame(void)
 {
-    playerX=255.0f;playerY=68.0f;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
+    playerX=270.0f;playerY=110.0f;mapCameraInitialized=0;tasksDone=0;taskProgress=0;win=0;aiFrame=0;selectedVote=0;
     botCount=selectedBotCount;loadAiLearning();ai_init_count(&aiGame,&aiLearning,botCount);
     /* Le premier bot est notre JEB_ arc-en-ciel. */
     aiGame.bots[0].name = "JEB_";
@@ -1102,35 +1110,40 @@ typedef struct {
 } WalkRect;
 
 static const WalkRect skeldWalkAreas[] = {
-    /* Salles */
-    { 40,  34, 112,  94}, /* Upper Engine */
-    { 16,  98,  78, 166}, /* Reactor */
-    { 86, 112, 151, 171}, /* Security */
-    {153,  73, 226, 149}, /* MedBay */
-    {190,  20, 326, 116}, /* Cafeteria */
-    {318,  55, 386, 126}, /* Admin */
-    {374,  72, 449, 139}, /* Weapons */
-    {408, 111, 474, 174}, /* Navigation */
-    { 38, 177, 115, 246}, /* Lower Engine */
-    {142, 177, 226, 250}, /* Electrical */
-    {216, 177, 307, 251}, /* Storage */
-    {270, 127, 345, 194}, /* Communications */
-    {350, 178, 432, 248}, /* Shields */
+    /* Salles, coordonnees relevees sur le PNG 480x272 du depot. */
+    { 65,  34, 138, 101}, /* Upper Engine */
+    {  4,  95,  88, 176}, /* Reactor */
+    {119, 111, 183, 177}, /* Security */
+    {158,  70, 233, 153}, /* MedBay */
+    {208,   4, 333, 123}, /* Cafeteria */
+    {344,  18, 421,  97}, /* Weapons */
+    {313,  91, 371, 146}, /* O2 */
+    {414,  93, 480, 173}, /* Navigation */
+    {294, 128, 378, 211}, /* Admin */
+    {353, 162, 428, 235}, /* Shields */
+    {214, 164, 307, 253}, /* Storage */
+    {292, 213, 369, 270}, /* Communications */
+    {151, 164, 237, 244}, /* Electrical */
+    { 63, 163, 143, 239}, /* Lower Engine */
 
-    /* Passages entre les salles */
-    {104,  52, 198,  82}, /* Upper Engine - Cafeteria */
-    { 66, 122,  98, 148}, /* Reactor - Security */
-    {143, 126, 166, 148}, /* Security - MedBay */
-    {202,  91,  229, 119}, /* MedBay - Cafeteria */
-    {310,  66,  337,  99}, /* Cafeteria - Admin */
-    {378,  91,  407, 116}, /* Admin - Weapons */
-    {424, 132,  454, 158}, /* Weapons - Navigation */
-    { 43, 157,  77, 193}, /* Reactor - Lower Engine */
-    { 95, 194,  158, 225}, /* Lower Engine - Electrical */
-    {210, 199,  235, 230}, /* Electrical - Storage */
-    {286, 166,  317, 196}, /* Storage - Communications */
-    {331, 163,  365, 193}, /* Communications - Shields */
-    {391, 161,  427, 194}  /* Shields - Navigation */
+    /* Couloirs qui relient les pieces, sans ouvrir les murs du vaisseau. */
+    {126,  48, 218,  82}, /* Upper Engine - Cafeteria */
+    { 68,  91,  91, 126}, /* Upper Engine - Reactor */
+    { 72, 126, 132, 153}, /* Reactor - Security */
+    {151, 130, 176, 157}, /* Security - MedBay */
+    {207,  96, 238, 137}, /* MedBay - Cafeteria */
+    {326,  47, 355, 100}, /* Cafeteria - Weapons */
+    {337,  84, 363, 116}, /* Weapons - O2 */
+    {354, 101, 431, 139}, /* O2 - Navigation */
+    {329, 125, 356, 158}, /* O2 - Admin */
+    {286, 165, 322, 198}, /* Admin - Storage */
+    {357, 176, 391, 208}, /* Admin - Shields */
+    {395, 145, 434, 184}, /* Shields - Navigation */
+    {207, 185, 238, 226}, /* Electrical - Storage */
+    {286, 208, 326, 237}, /* Storage - Communications */
+    {127, 185, 165, 224}, /* Lower Engine - Electrical */
+    { 55, 157,  91, 194}, /* Reactor - Lower Engine */
+    {112,  83, 145, 128}  /* Upper Engine - Security */
 };
 
 static int skeldPointIsWalkable(float x, float y)
