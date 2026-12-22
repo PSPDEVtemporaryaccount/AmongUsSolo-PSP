@@ -127,6 +127,43 @@ static int cosmeticCredits = 0;
 static int cosmeticTrack = 0;
 static int cosmeticNode = 0;
 static unsigned int cosmeticUnlocks = 0;
+static int equippedCosmetic = -1;
+
+#define COSMETIC_SAVE_MAGIC 0x43554245u
+typedef struct {
+    unsigned int magic;
+    int credits;
+    unsigned int unlocks;
+    int equipped;
+} CosmeticSaveData;
+
+static void saveCosmeticProgress(void)
+{
+    CosmeticSaveData data;
+    SceUID fd;
+    memset(&data,0,sizeof(data));
+    data.magic=COSMETIC_SAVE_MAGIC;
+    data.credits=cosmeticCredits;
+    data.unlocks=cosmeticUnlocks;
+    data.equipped=equippedCosmetic;
+    sceIoMkdir("ms0:/PSP/SAVEDATA/AUSPSP000",0777);
+    fd=sceIoOpen("ms0:/PSP/SAVEDATA/AUSPSP000/cubes.dat",PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
+    if(fd>=0){sceIoWrite(fd,&data,sizeof(data));sceIoClose(fd);}
+}
+
+static void loadCosmeticProgress(void)
+{
+    CosmeticSaveData data;
+    SceUID fd=sceIoOpen("ms0:/PSP/SAVEDATA/AUSPSP000/cubes.dat",PSP_O_RDONLY,0777);
+    if(fd<0)return;
+    memset(&data,0,sizeof(data));
+    if(sceIoRead(fd,&data,sizeof(data))==(int)sizeof(data) && data.magic==COSMETIC_SAVE_MAGIC){
+        cosmeticCredits=data.credits<0?0:data.credits;
+        cosmeticUnlocks=data.unlocks&0x00FFFFFFu;
+        equippedCosmetic=(data.equipped>=0 && data.equipped<12)?data.equipped:-1;
+    }
+    sceIoClose(fd);
+}
 
 static int tasksDone = 0;
 static const int tasksTotal = TASK_COUNT;
@@ -401,6 +438,36 @@ static void drawCrewmateAnimated(float x, float y, unsigned int color,
                                  int phase, int moving)
 {
     drawCrewmatePose(x, y, color, phase, moving);
+}
+
+static unsigned int cosmeticTrackColor(int cosmetic)
+{
+    static const unsigned int colors[3]={RGB(160,105,235),RGB(55,195,220),RGB(245,170,75)};
+    if(cosmetic<0 || cosmetic>=12)return RGB(255,255,255);
+    return colors[cosmetic/4];
+}
+
+static void drawCosmeticOverlay(float x,float y,int cosmetic)
+{
+    unsigned int col;
+    int node;
+    if(cosmetic<0 || cosmetic>=12)return;
+    col=cosmeticTrackColor(cosmetic);
+    node=cosmetic%4;
+    if(node==0){
+        rect(x+7,y+6,23,5,col);
+        rect(x+12,y+1,13,7,col);
+    }else if(node==1){
+        rect(x+9,y+1,5,10,col);
+        rect(x+23,y+1,5,10,col);
+        rect(x+8,y+7,22,4,col);
+    }else if(node==2){
+        drawOval(x+8,y-7,24,8,col);
+        drawOval(x+12,y-5,16,4,RGB(12,20,34));
+    }else{
+        drawOval(x+29,y+20,12,12,col);
+        drawOval(x+32,y+23,6,6,RGB(225,245,255));
+    }
 }
 
 /* JEB_ reprend l'effet arc-en-ciel du mouton jeb_ de Minecraft. */
@@ -918,11 +985,13 @@ static void drawLobby(void)
     rect(105,162,270,4,RGB(100,125,145));
     drawCentered(8,"NAVETTE - SALLE D'ATTENTE",RGB(245,250,255),1);
     drawCrewmateAnimated(px[0]-17,py[0],skins[skin],animationFrame,1);
+    drawCosmeticOverlay(px[0]-17,py[0],equippedCosmetic);
     drawText((int)px[0]-25,(int)py[0]+42,"TOI",RGB(255,255,255),1);
     for(i=0;i<ADHOC_MAX_REMOTE;i++){
         const AdhocRemotePlayer *p=adhoc_remote_player(i);
         if(p && p->active){
             drawCrewmateAnimated(px[i+1]-17,py[i+1],skins[p->color],animationFrame+i*5,1);
+            drawCosmeticOverlay(px[i+1]-17,py[i+1],p->cosmetic);
             drawText((int)px[i+1]-28,(int)py[i+1]+42,p->name,RGB(235,245,255),1);
         }else{
             drawOval(px[i+1]-12,py[i+1]+9,24,24,RGB(30,45,60));
@@ -958,6 +1027,7 @@ static void drawCosmetics(void)
     rect(221,75,38,38,RGB(220,235,255));
     rect(229,83,22,22,trackColors[cosmeticTrack]);
     drawCentered(133,tracks[cosmeticTrack],trackColors[cosmeticTrack],2);
+    if(equippedCosmetic>=0)drawCentered(150,"COSMETIQUE EQUIPE",RGB(110,240,175),1);
     for(i=0;i<4;i++){
         unsigned int bit=1u<<(cosmeticTrack*4+i);
         unsigned int col=(cosmeticUnlocks&bit)?RGB(80,235,150):RGB(95,110,130);
@@ -1117,14 +1187,16 @@ static void drawMap(void)
     if(!playerInVent) {
         drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
                              skins[skin], animationFrame, playerMoving);
+        drawCosmeticOverlay(worldToScreenX(playerX),worldToScreenY(playerY),equippedCosmetic);
     }
     if(multiplayerMode){
         int rp;
         for(rp=0;rp<ADHOC_MAX_REMOTE;rp++){
             const AdhocRemotePlayer *remote=adhoc_remote_player(rp);
             if(remote && remote->active)
-                drawCrewmateAnimated(worldToScreenX((float)remote->x),worldToScreenY((float)remote->y),
-                                     skins[remote->color],animationFrame+rp*4,1);
+                {float rx=worldToScreenX((float)remote->x), ry=worldToScreenY((float)remote->y);
+                 drawCrewmateAnimated(rx,ry,skins[remote->color],animationFrame+rp*4,1);
+                 drawCosmeticOverlay(rx,ry,remote->cosmetic);}
         }
     }
 
@@ -1799,6 +1871,7 @@ static void finishCurrentTask(void)
         completedTaskMask |= (1u<<taskIndex);
         tasksDone++;
         if(cosmeticCredits<999)cosmeticCredits++;
+        saveCosmeticProgress();
     }
     taskProgress=0;
     taskInputIndex=0;
@@ -2007,7 +2080,7 @@ static void handleInput(unsigned int buttons,
         if(pressed&PSP_CTRL_RIGHT)cosmeticTrack=(cosmeticTrack+1)%3;
         if(pressed&PSP_CTRL_UP)cosmeticNode=(cosmeticNode+3)%4;
         if(pressed&PSP_CTRL_DOWN)cosmeticNode=(cosmeticNode+1)%4;
-        if(pressed&PSP_CTRL_CROSS){unsigned int bit=1u<<(cosmeticTrack*4+cosmeticNode);if(!(cosmeticUnlocks&bit)&&cosmeticCredits>=3){cosmeticCredits-=3;cosmeticUnlocks|=bit;}}
+        if(pressed&PSP_CTRL_CROSS){unsigned int bit=1u<<(cosmeticTrack*4+cosmeticNode);int item=cosmeticTrack*4+cosmeticNode;if(!(cosmeticUnlocks&bit)&&cosmeticCredits>=3){cosmeticCredits-=3;cosmeticUnlocks|=bit;}if(cosmeticUnlocks&bit)equippedCosmetic=item;saveCosmeticProgress();}
         if(pressed&PSP_CTRL_CIRCLE)scene=SCENE_SETTINGS;
     } else if (scene == SCENE_ROLE) {
         if (pressed & PSP_CTRL_CROSS)
@@ -2162,6 +2235,7 @@ int main(void)
 
     sceGuInit();
     psp_voice_init();
+    loadCosmeticProgress();
     loadMainMenuTexture();
     loadTheSkeldTexture();
     loadSplashTexture();
@@ -2212,7 +2286,7 @@ int main(void)
         oldButtons = pad.Buttons;
 
         if(scene==SCENE_SCAN || scene==SCENE_LOBBY || multiplayerMode){
-            adhoc_update((int)playerX,(int)playerY,skin);
+            adhoc_update((int)playerX,(int)playerY,skin,equippedCosmetic);
             if(adhoc_consume_join_event()>0){lobbyArrivalFrames=45;playLobbyArrivalSound();}
             if(adhoc_consume_start_event() && scene==SCENE_LOBBY && !adhoc_is_host()){
                 int humans=adhoc_human_count();
