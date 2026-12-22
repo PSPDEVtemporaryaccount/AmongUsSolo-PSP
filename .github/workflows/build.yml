@@ -60,8 +60,19 @@ jobs:
             -DTILEFINCH_PSP_TRANSPORT_LTO=ON
           cmake --build build/ota-transport --target amongus_psp_transport --parallel 2
 
-      - name: Compile PSP game slot
-        run: make VERSION="$AMONGUS_VERSION" OTA_TEST_BUILD="$OTA_TEST_BUILD"
+      - name: Compile stable and OTA test game slots
+        run: |
+          set -eu
+          make clean
+          make VERSION=0.5.6 OTA_TEST_BUILD=0
+          mkdir -p release-assets/stable release-assets/ota-test
+          cp EBOOT.PBP release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
+          (cd release-assets/stable && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
+          make clean
+          make VERSION=0.5.7 OTA_TEST_BUILD=1
+          cp EBOOT.PBP release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
+          (cd release-assets/ota-test && sha256sum AmongUsPSP-Game-EBOOT.PBP > AmongUsPSP-Game-EBOOT.PBP.sha256)
+          cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP EBOOT.PBP
 
       - name: Compile stable A/B launcher
         run: make -C launcher
@@ -72,12 +83,19 @@ jobs:
           ROOT=package/PSP/GAME/AmongUsSolo-PSP
           mkdir -p "$ROOT/slot-a" "$ROOT/slot-b" "$ROOT/data/art"
           cp launcher/EBOOT.PBP "$ROOT/EBOOT.PBP"
-          cp EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
-          cp EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
+          cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP "$ROOT/slot-a/EBOOT.PBP"
+          cp release-assets/stable/AmongUsPSP-Game-EBOOT.PBP "$ROOT/slot-b/EBOOT.PBP"
           cp "Assets/Pictures/1_20261110_004844_0000.png" "$ROOT/data/art/"
           cp "Assets/Pictures/InShot_20261213_013948218.png" "$ROOT/data/art/"
           cp "Assets/Pictures/ic_TheSkeldMap.png" "$ROOT/data/art/"
           cp "third_party/tilefinch_transport/certs/roots.pem" "$ROOT/data/roots.pem"
+
+      - name: Upload stable and OTA test release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsPSP-both-release-assets
+          path: release-assets/
+          if-no-files-found: error
 
       - name: Upload package tree for archiving
         uses: actions/upload-artifact@v4
@@ -125,17 +143,17 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/feature/0.6.0-integrated-systems'
     needs: archive
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download OTA release assets
+      - name: Download both release asset sets
         uses: actions/download-artifact@v4
         with:
-          name: AmongUsPSP-OTA-release-assets
-          path: ota-release
+          name: AmongUsPSP-both-release-assets
+          path: release-assets
 
       - name: Download first-install package
         uses: actions/download-artifact@v4
@@ -143,12 +161,28 @@ jobs:
           name: AmongUsPSP-A-B-bootstrap
           path: .
 
-      - name: Publish GitHub Release
+      - name: Publish stable release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v0.5.6
+          target_commitish: feature/0.6.0-integrated-systems
+          name: Among Us PSP 0.5.6 - Stable
           files: |
-            ota-release/AmongUsPSP-Game-EBOOT.PBP
-            ota-release/AmongUsPSP-Game-EBOOT.PBP.sha256
+            release-assets/stable/AmongUsPSP-Game-EBOOT.PBP
+            release-assets/stable/AmongUsPSP-Game-EBOOT.PBP.sha256
             AmongUsPSP-A-B-Install.zip
-          generate_release_notes: true
           draft: false
+          prerelease: false
+
+      - name: Publish OTA test pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.5.7
+          target_commitish: feature/0.6.0-integrated-systems
+          name: Among Us PSP 0.5.7 - OTA Test
+          body: "Pre-release de test OTA : installer d'abord la version stable 0.5.6, puis lancer la mise a jour depuis Parametres > OTA."
+          files: |
+            release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP
+            release-assets/ota-test/AmongUsPSP-Game-EBOOT.PBP.sha256
+          draft: false
+          prerelease: true
