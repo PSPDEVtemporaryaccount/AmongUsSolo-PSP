@@ -12,6 +12,23 @@ Homebrew Among Us-inspired game for PSP, built with PSPSDK.
 
 Existing gameplay systems are retained, including analog-stick movement, The Skeld background, color selection, keyboard screen, and bot engine.
 
+## Task catalogue update — 0.6.2
+
+The Skeld task catalogue now includes ten additional illustrated minigames:
+
+- Calibrate Distributor: align the four contacts in the requested sequence.
+- Align Engine Output: time the alignment at both engine stations.
+- Clean O2 Filter: clear the debris from the filter panel.
+- Prime Shields: activate the seven shield nodes in order.
+- Stabilize Steering: center and lock the navigation marker.
+- Unlock Manifolds: enter the numbered sequence.
+- Inspect Sample: wait for the analysis cycle, then inspect the sample.
+- Submit Scan: send five medical scan packets with timing feedback.
+- Chart Course: confirm the four navigation waypoints.
+- Divert Power: route power from Electrical to Shields.
+
+Each minigame has its own PSP-drawn interface. The asteroid activity remains a non-combat scan/analysis adaptation. The ten new tasks are added to the task counter and The Skeld map markers.
+
 ## OTA status — work in progress
 
 The A/B boot foundation is now present, but **the in-game OTA updater is not complete yet**. The settings screen does not yet connect to Wi-Fi, query GitHub Releases, download or verify an update package, install into the inactive slot, or request a restart.
