@@ -19,6 +19,7 @@ typedef struct {
     unsigned char type;
     unsigned char color;
     unsigned char cosmetic;
+    unsigned char bots;
     unsigned short x;
     unsigned short y;
     char name[24];
@@ -39,6 +40,7 @@ static int joinedEvent;
 static int startEvent;
 static int frameCounter;
 static int startBroadcastFrames;
+static int startBotCount = 9;
 static unsigned int sequenceNo;
 static unsigned char localMac[8];
 static char localName[24] = "CREWMATE";
@@ -223,7 +225,7 @@ void adhoc_update(int x, int y, int color, int cosmetic)
         int slot;
         if (r < 0) break;
         if (len != sizeof(packet) || packet.magic != ADHOC_PACKET_MAGIC) continue;
-        if (packet.type == ADHOC_PACKET_START) { startEvent=1; continue; }
+        if (packet.type == ADHOC_PACKET_START) { startBotCount=packet.bots; startEvent=1; continue; }
         if (packet.type != ADHOC_PACKET_STATE) continue;
         slot=find_remote(mac);
         if (slot < 0) continue;
@@ -270,17 +272,21 @@ void adhoc_update(int x, int y, int color, int cosmetic)
     }
 }
 
-void adhoc_start_game(void)
+void adhoc_start_game(int bot_count)
 {
     unsigned char broadcast[6]={255,255,255,255,255,255};
     AdhocPacket packet;
     if (!hostMode || pdpId<0) return;
+    startBotCount=bot_count;
     startBroadcastFrames=60;
     memset(&packet,0,sizeof(packet));
     packet.magic=ADHOC_PACKET_MAGIC;
     packet.type=ADHOC_PACKET_START;
+    packet.bots=(unsigned char)startBotCount;
     sceNetAdhocPdpSend(pdpId,broadcast,ADHOC_PORT,&packet,sizeof(packet),0,1);
 }
+
+int adhoc_start_bot_count(void) { return startBotCount; }
 
 void adhoc_leave(void)
 {
