@@ -289,55 +289,57 @@ static void drawOval(float x, float y, float w, float h,
  * Personnage Among Us redessine : silhouette compacte, deux jambes,
  * sac lateral et grande visiere. Le joystick et les coordonnees restent inchanges.
  */
+static float crewmateScale = 1.0f;
+
 static void drawCrewmatePose(float x, float y, unsigned int color,
                              int phase, int moving)
 {
     static const signed char gait[8] = {0, 1, 2, 1, 0, -1, -2, -1};
-    int step = moving ? gait[(phase >> 1) & 7] : 0;
-    float bob = moving && ((phase & 7) >= 4) ? 1.0f : 0.0f;
+    float s = crewmateScale;
+    float step = moving ? (float)gait[(phase >> 1) & 7] * s : 0.0f;
+    float bob = moving && ((phase & 7) >= 4) ? s : 0.0f;
     float top = y - bob;
 
-    /* Ombre au sol : le personnage se detache de la carte. */
-    drawOval(x + 2, y + 35, 36, 5, RGB(5,9,16));
+    /* Ombre au sol. */
+    drawOval(x + 2*s, y + 35*s, 36*s, 5*s, RGB(5,9,16));
 
-    /* Sac a dos : volume rectangulaire arrondi, bien distinct du corps. */
-    drawOval(x - 2, top + 13, 13, 21, RGB(8,18,29));
-    rect(x + 2, top + 17, 7, 13, RGB(8,18,29));
-    drawOval(x, top + 14, 10, 17, color);
-    rect(x + 3, top + 18, 5, 10, color);
-    drawOval(x + 1, top + 15, 3, 5, RGB(255,255,255) & 0x55FFFFFF);
+    /* Sac a dos, volume distinct du corps. */
+    drawOval(x - 2*s, top + 13*s, 13*s, 21*s, RGB(8,18,29));
+    rect(x + 2*s, top + 17*s, 7*s, 13*s, RGB(8,18,29));
+    drawOval(x, top + 14*s, 10*s, 17*s, color);
+    rect(x + 3*s, top + 18*s, 5*s, 10*s, color);
+    drawOval(x + 1*s, top + 15*s, 3*s, 5*s,
+             RGB(255,255,255) & 0x55FFFFFF);
 
-    /* Deux bottes separees, avec contour sombre et semelle. */
-    drawOval(x + 5.0f - step, top + 27, 13, 13, RGB(7,15,25));
-    drawOval(x + 19.0f + step, top + 27, 13, 13, RGB(7,15,25));
-    drawOval(x + 7.0f - step, top + 28, 10, 10, color);
-    drawOval(x + 21.0f + step, top + 28, 10, 10, color);
-    rect(x + 8.0f - step, top + 36, 8, 2, RGB(5,12,20));
-    rect(x + 22.0f + step, top + 36, 8, 2, RGB(5,12,20));
+    /* Bottes separees et animees. */
+    drawOval(x + 5*s - step, top + 27*s, 13*s, 13*s, RGB(7,15,25));
+    drawOval(x + 19*s + step, top + 27*s, 13*s, 13*s, RGB(7,15,25));
+    drawOval(x + 7*s - step, top + 28*s, 10*s, 10*s, color);
+    drawOval(x + 21*s + step, top + 28*s, 10*s, 10*s, color);
+    rect(x + 8*s - step, top + 36*s, 8*s, 2*s, RGB(5,12,20));
+    rect(x + 22*s + step, top + 36*s, 8*s, 2*s, RGB(5,12,20));
 
-    /*
-     * Combinaison : dome superieur, flancs verticaux et bas arrondi.
-     * Cette construction donne une vraie silhouette de personnage,
-     * au lieu d'une simple ellipse/forme de haricot.
-     */
-    drawOval(x + 5, top + 1, 29, 22, RGB(5,15,25));
-    rect(x + 5, top + 11, 29, 16, RGB(5,15,25));
-    drawOval(x + 5, top + 20, 29, 14, RGB(5,15,25));
+    /* Combinaison : contour, dome et bas arrondi. */
+    drawOval(x + 5*s, top + 1*s, 29*s, 22*s, RGB(5,15,25));
+    rect(x + 5*s, top + 11*s, 29*s, 16*s, RGB(5,15,25));
+    drawOval(x + 5*s, top + 20*s, 29*s, 14*s, RGB(5,15,25));
 
-    drawOval(x + 7, top + 3, 25, 18, color);
-    rect(x + 7, top + 12, 25, 14, color);
-    drawOval(x + 7, top + 21, 25, 10, color);
+    drawOval(x + 7*s, top + 3*s, 25*s, 18*s, color);
+    rect(x + 7*s, top + 12*s, 25*s, 14*s, color);
+    drawOval(x + 7*s, top + 21*s, 25*s, 10*s, color);
 
-    /* Reflet lateral sur la combinaison et couture de l'epaule. */
-    drawOval(x + 8, top + 8, 3, 14, RGB(255,255,255) & 0x44FFFFFF);
-    rect(x + 10, top + 5, 9, 2, RGB(255,255,255) & 0x33FFFFFF);
+    /* Reflets sur la combinaison. */
+    drawOval(x + 8*s, top + 8*s, 3*s, 14*s,
+             RGB(255,255,255) & 0x44FFFFFF);
+    rect(x + 10*s, top + 5*s, 9*s, 2*s,
+         RGB(255,255,255) & 0x33FFFFFF);
 
-    /* Visiere panoramique : contour, verre, reflet principal et lueur. */
-    drawOval(x + 13, top + 9, 24, 16, RGB(4,17,29));
-    drawOval(x + 14, top + 10, 21, 13, RGB(37,91,119));
-    drawOval(x + 16, top + 11, 16, 6, RGB(176,225,244));
-    drawOval(x + 17, top + 12, 10, 3, RGB(225,246,255));
-    drawOval(x + 31, top + 17, 2, 2, RGB(245,253,255));
+    /* Visiere panoramique en plusieurs couches. */
+    drawOval(x + 13*s, top + 9*s, 24*s, 16*s, RGB(4,17,29));
+    drawOval(x + 14*s, top + 10*s, 21*s, 13*s, RGB(37,91,119));
+    drawOval(x + 16*s, top + 11*s, 16*s, 6*s, RGB(176,225,244));
+    drawOval(x + 17*s, top + 12*s, 10*s, 3*s, RGB(225,246,255));
+    drawOval(x + 31*s, top + 17*s, 2*s, 2*s, RGB(245,253,255));
 }
 static void drawCrewmate(float x, float y, unsigned int color)
 {
@@ -362,10 +364,11 @@ static unsigned int jebRainbowColor(int frame)
 
 static void drawDead(float x, float y)
 {
-    rect(x, y + 12, 24, 8, RGB(180,30,30));
-    rect(x + 4, y + 9, 5, 5, RGB(180,30,30));
-    rect(x + 14, y + 9, 5, 5, RGB(180,30,30));
-    rect(x + 10, y + 11, 3, 3, RGB(230,220,210));
+    float s = crewmateScale;
+    rect(x, y + 12*s, 24*s, 8*s, RGB(180,30,30));
+    rect(x + 4*s, y + 9*s, 5*s, 5*s, RGB(180,30,30));
+    rect(x + 14*s, y + 9*s, 5*s, 5*s, RGB(180,30,30));
+    rect(x + 10*s, y + 11*s, 3*s, 3*s, RGB(230,220,210));
 }
 
 /* -------------------------------------------------- */
@@ -390,6 +393,8 @@ static void saveAiLearning(void)
     fd=sceIoOpen("ms0:/PSP/SAVEDATA/AMONGUSAI/learning.dat",PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);
     if(fd>=0){sceIoWrite(fd,&aiGame.learning,sizeof(aiGame.learning));sceIoClose(fd);aiGame.learning_dirty=0;}
 }
+static void roomPosition(int room,float *x,float *y);
+
 static int roomForPlayer(void)
 {
     /* Index identique a la table des 14 salles de src/ai.c. */
@@ -407,7 +412,22 @@ static int roomForPlayer(void)
     if (playerX >= 175.0f && playerX <= 230.0f && playerY >= 70.0f && playerY < 155.0f) return 11; /* MedBay */
     if (playerX < 85.0f && playerY >= 95.0f && playerY < 175.0f) return 12; /* Reactor */
     if (playerX >= 120.0f && playerX < 180.0f && playerY >= 112.0f && playerY < 175.0f) return 13; /* Security */
-    return 0; /* Couloirs : Cafeteria comme zone logique de repli. */
+
+    /* Dans un couloir, choisir la salle la plus proche au lieu de mentir a l'IA. */
+    {
+        int room, nearest = 0;
+        float rx, ry, dx, dy, best = 1.0e30f;
+        for (room = 0; room < AI_ROOM_COUNT; ++room) {
+            roomPosition(room, &rx, &ry);
+            dx = playerX - rx;
+            dy = playerY - ry;
+            if (dx * dx + dy * dy < best) {
+                best = dx * dx + dy * dy;
+                nearest = room;
+            }
+        }
+        return nearest;
+    }
 }
 static void roomPosition(int room,float *x,float *y)
 {
@@ -858,6 +878,7 @@ static void drawMap(void)
 
     /* La camera suit le joueur et reste dans les limites de la carte. */
     updateMapCamera();
+    crewmateScale = SKELD_CAMERA_ZOOM;
 
     if (theSkeldTextureLoaded) {
         drawMapTexture();
@@ -879,7 +900,7 @@ static void drawMap(void)
             if (i == 0) {
                 drawCrewmateAnimated(sx, sy, jebRainbowColor(animationFrame),
                                      animationFrame, botMoving);
-                drawText((int)sx + 2, (int)sy - 10, "JEB_",
+                drawText((int)(sx + 2*SKELD_CAMERA_ZOOM), (int)(sy - 10*SKELD_CAMERA_ZOOM), "JEB_",
                          RGB(255,255,255), 1);
             } else {
                 drawCrewmateAnimated(sx, sy, skins[(i + 2) % 10],
@@ -892,6 +913,8 @@ static void drawMap(void)
 
     drawCrewmateAnimated(worldToScreenX(playerX), worldToScreenY(playerY),
                          skins[skin], animationFrame, playerMoving);
+
+    crewmateScale = 1.0f;
 
     /* HUD conserve a l'ecran : il ne defile pas avec la carte. */
     rect(0, 0, SW, 18, RGB(5,8,18));
